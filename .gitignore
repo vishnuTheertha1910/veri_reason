@@ -1,0 +1,28 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Data and model artifacts (too large / Kaggle licence)
+data/raw/
+data/interim/
+data/processed/
+models/
+*.parquet
+*.db
+*.sqlite
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

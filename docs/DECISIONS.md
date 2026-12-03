@@ -1,0 +1,58 @@
+# Decisions
+
+Format: decision · options considered · choice · reason.
+
+---
+
+## D-001 — Access control for the service and dashboard (2026-12-02)
+
+**Context.** VeriReason is a B2B backend service. The lender's loan system calls it, and the lender sends the letter through its own channels. Applicants never log in. The audit log, however, holds sensitive decision data, so the API and the dashboard must not be open.
+
+**Options considered**
+1. No auth: simplest, but indefensible because the audit log would be readable by anyone.
+2. API key for the service + password gate for the demo dashboard: cheap and standard for machine-to-machine traffic.
+3. Full OAuth2/OIDC + role-based access: what a real bank would use, but heavy for a 7-week prototype.
+
+**Choice:** Option 2 now, with Option 3 documented as the production path.
+
+### Step 8 additions (FastAPI service)
+- Every request to `POST /v1/letters` and `GET /v1/letters/{id}/audit` must send an `X-API-Key` header.
+- Valid keys come from the env var `VERIREASON_API_KEYS` (comma-separated, so a key can be rotated without downtime). Never hard-coded, never committed; `.env` is git-ignored.
+- Compare keys with `hmac.compare_digest` (constant-time, so response timing can't be used to guess a key).
+- Missing or wrong key → `401 Unauthorized` with no detail about which part was wrong.
+- `GET /health` stays open for container health checks.
+- The audit record stores a short **key id** (e.g. first 8 chars of a SHA-256 of the key) for "which client made this call", never the key itself.
+- pytest: no key → 401, wrong key → 401, valid key → 200, rotated second key → 200, health → 200 without key.
+
+### Step 9 additions (Streamlit dashboard)
+- Password gate before any page renders; the password comes from env var `VERIREASON_DASHBOARD_PASSWORD` (or `st.secrets`), compared with `hmac.compare_digest`, with the result kept in `st.session_state`.
+- If the env var is unset, the dashboard refuses to start (fail closed, not open).
+- README note for production: use the bank's single sign-on (OIDC/SAML) plus role-based access, e.g. *customer service* sees letters and reasons; *compliance / model risk* also see audit records and SHAP provenance; *admins* manage keys.
+
+**Reason.** It shows security awareness at near-zero cost, matches how real lenders integrate vendors (API key or mTLS between systems, SSO for staff), and gives a clean interview answer to "who can see the audit log?".
+
+---
+
+## Architecture DECISIONS (answered by Vishnu, 2026-12-02, on architecture v0.3)
+
+Options and pros/cons are in `docs/architecture/ARCHITECTURE.md` §12. This records the choices only.
+
+| ID | Decision | Choice | Recommended? | Note |
+|---|---|---|---|---|
+| DEC-01 | Python version | **3.12 everywhere** | yes | Replaces the brief's 3.11 (Colab ships 3.12; XGBoost ≥ 3.3 needs it). |
+| DEC-02 | Extra-table aggregates | **~14 aggregates** (bureau, previous_application, installments) | yes | |
+| DEC-03 | Approval policy | **Reject the top 20% PD**; 10% as a one-line sensitivity | yes | |
+| DEC-04 | Protected attributes | **Exclude the 5 from model inputs + proxy audit** | yes | Vishnu first picked "use but never mention", then changed it after being shown that it makes letters unfaithful and needs re-review. |
+| DEC-05 | Rashomon ε | **0.005 primary**; 0.002 and the bootstrap-CI ε as sensitivity | yes | |
+| DEC-06 | Perturbations | **Seed + subsample/colsample jitter**; seed-only as a sensitivity if the buffer allows | yes | |
+| DEC-08 | Writer models | **Gemini Flash-tier (free API) + an open model hosted on Groq's free plan** | no (rec. was Ollama on Colab) | Both writers are now quota-bound; DEC-15's options must be reframed. Check the Groq model family against the judge. |
+| DEC-09 | Verifier model check | **MiniCheck, offline evaluation only**; the live service uses rules only | no (rec. was an optional extra in the service) | MiniCheck does not count as one of the 2 LLMs. The README must state that the online guarantee is rules-only. |
+| DEC-10 | Test-set injection realism | **Templates only** (dev and test) | no (rec. was an open-writer rewrite) | Known circularity with the rule lexicons: test recall is likely inflated and must be reported with that caveat. |
+| DEC-12 | Background-completion exceptions | **Allow the 2 named exceptions** (Task 5.5 closes at 300 letters/writer; Task 7.5 may close after Step 8 starts) | yes | An explicit, limited exception to "one step at a time". |
+| DEC-13 | Cost basis | **Both actual (₹0 on the free tier) and list-price equivalent**, with source, exchange rate and date | yes | |
+| DEC-14 | `REGION_RATING_CLIENT*` | **Keep in the model, move to `other` (unsayable, generic wording)**; proxy audit reports their association with protected attributes | yes | |
+| DEC-16 | Hours vs scope | **A: ≥ 35 h/week for 7 weeks** (245 h, full scope, ≈ 34 h buffer per BUILD_PLAN §2) | yes | Vishnu confirms this capacity is honest. |
+
+**Still open, by design:**
+- **DEC-11** (Indian language): decided in Week 6 based on the remaining buffer.
+- **DEC-15** (default writer and quota plan): decided right after Task 0.5 measures the real quotas.

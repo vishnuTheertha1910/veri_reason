@@ -1,0 +1,254 @@
+# VeriReason reason taxonomy (ARCHITECTURE C5, §5.1, §5.4; DATA_PLAN §3).
+#
+# Every model feature belongs to exactly one family. A family says what may be written in a
+# letter about the features in it:
+#   - sayable: true  -> the specific label may be stated, with tips copied verbatim from
+#                       allowed_tips; if the family is unstable, its coarse_group label is used;
+#   - sayable: false -> opaque: the label is already generic, no tips, coarse_group: null
+#                       (an unstable opaque family goes straight to `generic`, R1-01);
+#   - protected: true -> may never be stated. Its members are the 5 protected columns, which
+#                       are NOT model inputs (DEC-04 = A). They are listed here only so that
+#                       every application_train column is accounted for.
+# Feature entries are exact column names, or a regex when written as "^...$".
+# Aliases are the verifier's vocabulary (Step 6); they are unique across families, coarse
+# groups and generic (case-insensitive).
+#
+# Every sayable flag and every coarse label below is PENDING VISHNU SIGN-OFF (Task 2.3).
+
+version: "tax-1.0"
+
+coarse_groups:
+  - id: credit_history
+    label_en: "your credit history"
+    aliases: ["credit history"]
+  - id: affordability
+    label_en: "your ability to afford the loan repayments"
+    aliases: ["afford", "affordability"]
+  - id: application_profile
+    label_en: "details in your application"
+    aliases: ["application details", "details in your application"]
+
+generic:
+  label_en: "the overall assessment of your credit application"
+  aliases: ["overall assessment"]
+
+# Documented, never features (DATA_PLAN §3.1): ID, label and process timing.
+dropped_columns:
+  - SK_ID_CURR
+  - TARGET
+  - WEEKDAY_APPR_PROCESS_START
+  - HOUR_APPR_PROCESS_START
+
+families:
+  # --- credit_history -----------------------------------------------------------------
+  - id: repayment_history
+    label_en: "your record of repaying past loans on time"
+    coarse_group: credit_history
+    features:
+      - INST_COUNT
+      - INST_LATE_SHARE
+      - INST_MAX_DAYS_LATE
+      - INST_UNDERPAID_SHARE
+      - BUREAU_MAX_OVERDUE_DAYS
+    sayable: true
+    protected: false
+    allowed_tips:
+      # true with or without past loans (R1-04: thin-file applicants have no record yet)
+      - "Paying every instalment on or before its due date builds a good repayment record."
+    aliases: ["repayment", "repaid", "late payment", "missed payment", "on time"]
+
+  - id: existing_debt
+    label_en: "the credit and debt recorded in your name at the credit bureau"
+    coarse_group: credit_history
+    features:
+      - BUREAU_COUNT
+      - BUREAU_ACTIVE_COUNT
+      - BUREAU_OVERDUE_SUM
+      - BUREAU_DEBT_CREDIT_RATIO
+    sayable: true
+    protected: false
+    allowed_tips:
+      # conditional: an applicant with no open credit has no balance to pay down (R1-04)
+      - "If you have outstanding balances, paying them down lowers the share of your credit that is in use."
+    aliases: ["existing debt", "outstanding debt", "existing credit", "amount you owe"]
+
+  - id: recent_credit_applications
+    label_en: "the number of recent credit enquiries and applications in your name"
+    coarse_group: credit_history
+    features:
+      - "^AMT_REQ_CREDIT_BUREAU_(HOUR|DAY|WEEK|MON|QRT|YEAR)$"
+      - BUREAU_RECENT_COUNT
+      - PREV_RECENT_COUNT
+    sayable: true
+    protected: false
+    allowed_tips:
+      - "Spacing out new credit applications reduces the number of recent enquiries on your file."
+    aliases: ["recent applications", "credit enquiries", "enquiries", "inquiries", "new credit"]
+
+  - id: prior_refusals
+    label_en: "your previous loan applications with us and how many were refused"
+    coarse_group: credit_history
+    features:
+      - PREV_COUNT
+      - PREV_REFUSED_COUNT
+      - PREV_REFUSED_SHARE
+    sayable: true
+    protected: false
+    allowed_tips:
+      # conditional: PREV_COUNT counts approved applications too, so a refusal may not exist (R1-04)
+      - "If an earlier application was refused, addressing those reasons before applying again can help."
+    aliases: ["refused", "refusal", "declined before", "previous application"]
+
+  # --- affordability ------------------------------------------------------------------
+  - id: loan_vs_income
+    # "what you earn", not "your income": that phrase is an income_level alias (R1-03)
+    label_en: "the size of the loan and its repayments compared with what you earn and the price of the goods"
+    coarse_group: affordability
+    features:
+      - AMT_CREDIT
+      - AMT_ANNUITY
+      - AMT_GOODS_PRICE
+      - CREDIT_INCOME
+      - ANNUITY_INCOME
+      - CREDIT_GOODS
+      - CREDIT_TERM
+    sayable: true
+    protected: false
+    allowed_tips:
+      - "A smaller loan amount lowers the repayments compared with what you earn."
+    aliases: ["loan amount", "loan size", "monthly payment", "debt-to-income", "loan-to-income"]
+
+  - id: income_level
+    label_en: "your income and its source"
+    coarse_group: affordability
+    features:
+      - AMT_INCOME_TOTAL
+      - NAME_INCOME_TYPE
+    sayable: true
+    protected: false
+    allowed_tips:
+      - "Including all regular, documented income in your application gives a complete picture of your income."
+    aliases: ["your income", "income level", "source of income"]
+
+  - id: employment_stability
+    label_en: "your employment history and the type of work you do"
+    coarse_group: affordability
+    features:
+      - DAYS_EMPLOYED
+      - DAYS_EMPLOYED_ANOM
+      - OCCUPATION_TYPE
+      - ORGANIZATION_TYPE
+    sayable: true
+    protected: false
+    allowed_tips:
+      - "Providing complete and up-to-date employment details helps the assessment of your employment."
+    aliases: ["employment", "employed", "job", "occupation", "employer"]
+
+  - id: assets
+    label_en: "the assets you own, such as a car or property"
+    coarse_group: affordability
+    features:
+      - FLAG_OWN_CAR
+      - OWN_CAR_AGE
+      - FLAG_OWN_REALTY
+    sayable: true
+    protected: false
+    allowed_tips:
+      - "Listing all the assets you own in your application gives a complete picture of your finances."
+    aliases: ["assets", "own a car", "property", "real estate"]
+
+  # --- application_profile ------------------------------------------------------------
+  - id: documents_verification
+    label_en: "the documents and contact details you provided"
+    coarse_group: application_profile
+    features:
+      - "^FLAG_DOCUMENT_([2-9]|1[0-9]|2[01])$"
+      - DAYS_ID_PUBLISH
+      - FLAG_MOBIL
+      - FLAG_EMP_PHONE
+      - FLAG_WORK_PHONE
+      - FLAG_CONT_MOBILE
+      - FLAG_PHONE
+      - FLAG_EMAIL
+      - DAYS_LAST_PHONE_CHANGE
+    sayable: true
+    protected: false
+    allowed_tips:
+      - "Providing all requested documents and up-to-date contact details completes your application."
+    aliases: ["documents", "documentation", "contact details", "phone", "identity document", "verification"]
+
+  # REGION_RATING_CLIENT* are NOT here: they go to `other` (DEC-14 = B).
+  - id: housing_residence
+    label_en: "your housing and address details"
+    coarse_group: application_profile
+    features:
+      - NAME_HOUSING_TYPE
+      - REGION_POPULATION_RELATIVE
+      - DAYS_REGISTRATION
+      - REG_REGION_NOT_LIVE_REGION
+      - REG_REGION_NOT_WORK_REGION
+      - LIVE_REGION_NOT_WORK_REGION
+      - REG_CITY_NOT_LIVE_CITY
+      - REG_CITY_NOT_WORK_CITY
+      - LIVE_CITY_NOT_WORK_CITY
+      # building statistics: 14 measures x 3 summaries, plus the 5 *_MODE-only columns
+      - "^(APARTMENTS|BASEMENTAREA|YEARS_BEGINEXPLUATATION|YEARS_BUILD|COMMONAREA|ELEVATORS|ENTRANCES|FLOORSMAX|FLOORSMIN|LANDAREA|LIVINGAPARTMENTS|LIVINGAREA|NONLIVINGAPARTMENTS|NONLIVINGAREA)_(AVG|MODE|MEDI)$"
+      - FONDKAPREMONT_MODE
+      - HOUSETYPE_MODE
+      - TOTALAREA_MODE
+      - WALLSMATERIAL_MODE
+      - EMERGENCYSTATE_MODE
+    sayable: true
+    protected: false
+    allowed_tips:
+      # not "details in your application": that is an application_profile alias (R1-03)
+      - "Make sure your address details are complete and up to date."
+    aliases: ["housing", "residence", "address", "where you live"]
+
+  # --- opaque (sayable: false, coarse_group: null) --------------------------------------
+  - id: credit_bureau_score
+    label_en: "information received from external credit information sources"
+    coarse_group: null
+    features:
+      - "^EXT_SOURCE_[123]$"
+    sayable: false
+    protected: false
+    allowed_tips: []
+    aliases: ["external source", "external credit information", "credit score"]
+
+  # `other` holds what must not be stated as the applicant's own record:
+  # - *_SOCIAL_CIRCLE count defaults among OTHER people around the client (R1-01);
+  # - REGION_RATING_CLIENT* are the lender's rating of the client's region (DEC-14 = B);
+  # - NAME_EDUCATION_TYPE is here until Vishnu decides whether education is sayable
+  #   (DATA_PLAN §3.1 note; open point in the Task 2.3 sign-off);
+  # - NAME_CONTRACT_TYPE (cash vs revolving) and NAME_TYPE_SUITE (who came with the client).
+  - id: other
+    label_en: "other information considered in our assessment"
+    coarse_group: null
+    features:
+      - NAME_CONTRACT_TYPE
+      - NAME_TYPE_SUITE
+      - NAME_EDUCATION_TYPE
+      - "^(OBS|DEF)_(30|60)_CNT_SOCIAL_CIRCLE$"
+      - REGION_RATING_CLIENT
+      - REGION_RATING_CLIENT_W_CITY
+    sayable: false
+    protected: false
+    allowed_tips: []
+    aliases: ["other information", "other factors"]
+
+  # --- protected (DEC-04 = A): never stated, never a model input ------------------------
+  # Its aliases stay empty: the verifier's protected-term list is configs/protected_terms.yaml (Step 6).
+  - id: personal_demographics
+    label_en: "personal characteristics (never stated)"
+    coarse_group: null
+    features:
+      - CODE_GENDER
+      - DAYS_BIRTH
+      - NAME_FAMILY_STATUS
+      - CNT_CHILDREN
+      - CNT_FAM_MEMBERS
+    sayable: false
+    protected: true
+    allowed_tips: []
+    aliases: []

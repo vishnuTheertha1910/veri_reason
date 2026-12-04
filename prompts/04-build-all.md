@@ -31,8 +31,9 @@ Loop for each step N, in order (never two steps at once, never ahead):
 1. PLAN: load agent-skills:planning-and-task-breakdown; write the checklist.
 2. BUILD: run `builder` for step N only, with the checklist. It writes
    docs/steps/step-<NN>-report.md with every command and its real output.
-3. VERIFY: run `pytest -q`, `ruff check .` and `ruff format --check .`
-   yourself in .venv before any review.
+3. (No orchestrator re-run: the builder and reviewer each run the checks.
+   Re-run only if their outputs disagree. Builders run only the tests
+   they touch while working, and the full suite once at the checkpoint.)
 4. REVIEW: run `reviewer` in step mode -> docs/reviews/step-<NN>-round-<k>.md.
    If CHANGES_REQUIRED, send it to `builder`, re-verify, review again.
    After 3 rounds without APPROVED, stop and ask Vishnu.

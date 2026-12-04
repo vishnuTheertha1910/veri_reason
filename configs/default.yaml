@@ -86,7 +86,18 @@ shap:                            # ARCHITECTURE C6
 
 audit:                           # ARCHITECTURE C7
   assoc_flag: 0.3
-  sample_rows: 50000
+  sample_rows: 50000             # stratified on TARGET, seed = cfg.seed
+  # Protected classes rarer than this in the sample (e.g. CODE_GENDER "XNA") are dropped,
+  # and listed, by BOTH the pairwise audit and recoverability (review R1-01): one stray
+  # row adds a column to every contingency table and deflates Cramer's V by up to 1/sqrt(2).
+  min_class_rows: 50
+  recoverability:                # small XGBoost: protected attribute <- model features (Task 2.2)
+    valid_share: 0.25            # held-out share for the reported AUC / R2
+    n_boot: 200                  # bootstrap of the held-out rows (no refit), review R1-07
+    ci_level: 0.95
+    max_depth: 4
+    learning_rate: 0.1
+    num_boost_round: 200         # fixed, no early stopping: a reported fact, not a tuned model
 
 rashomon:                        # ARCHITECTURE §4.5, DEC-05, DEC-06
   seed: 4201                     # own generator for perturbation draws

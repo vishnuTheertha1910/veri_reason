@@ -8,8 +8,8 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | Architecture version | v1.0 (frozen; content = v0.4.1) |
 | Architecture frozen | yes, 2026-12-03 |
 | Architecture review round | 4 |
-| Current build step | Step 2 (next). Steps 0–1: code APPROVED, DONE-PENDING-COLAB (no real data yet) |
-| Step review round | Step 1: 3 (APPROVED; 3 MINOR open: R3-01 fixture gaps, R3-02 config comment, R3-03 RAM is an estimate) |
+| Current build step | Step 3 (next). Steps 0–2: code APPROVED, DONE-PENDING-COLAB (no real data yet) |
+| Step review round | Step 1: 3 (APPROVED; 3 MINOR open). Step 2: 2 (APPROVED; R2-01 MINOR: 2 boundary tests missing; R2-02 note for Step 6: "your income" in loan-size letters is an income_level alias) |
 | Mode | BUILD-FIRST (D-002, 2026-12-04): no teaching or `next` gate until Step 10; resume with prompts/04-build-all.md |
 | Teacher checkpoint | deferred to Phase C. step-00 lesson written, not answered. 00-architecture: PASS with gap |
 | Waiting on | Vishnu: P2 Kaggle rules clause, P3 Kaggle token + 2 download runs, P4 Groq/Gemini keys + console limits (→ DEC-15), P5 GitHub remote + CI, P6 Colab run, P7 annotator name, P8 approve `six`; then step-00 checkpoint |
@@ -35,6 +35,7 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | 2026-12-03 | Step 0 built. Vishnu installed Python 3.12.10 (venv from lock OK). Review: R1 CHANGES_REQUIRED (3 MAJOR), R2 CHANGES_REQUIRED (1 MAJOR, manifest integrity), R3 APPROVED. 29 tests, ruff clean. Groq key in Windows env is invalid (401). Teacher step-00 lesson started. |
 | 2026-12-04 | Teacher wrote docs/learning/step-00.md. Vishnu switched to build-first mode (D-002): teaching moves to Phase C after Step 10. Prompt: prompts/04-build-all.md. |
 | 2026-12-04 | Step 1 built (data load, EDA, features, 14 aggregates, split, XGBoost grid, policy). Review R1 and R2 CHANGES_REQUIRED, R3 APPROVED. 83 tests, ruff clean. D-003 and D-004 recorded. All real-data numbers pending the Kaggle download (P3). |
+| 2026-12-04 | Step 2 built (taxonomy: 132 features → 13 families; proxy audit; recoverability). Review R1 CHANGES_REQUIRED (1 BLOCKER: rare protected classes), R2 APPROVED. 135 tests. Education unsayable by default (Vishnu to confirm). Sign-off (a)(b)(c) pending Vishnu. |
 
 ## Run queue (things only Vishnu can do)
 | # | Item | For | Status |
@@ -47,3 +48,5 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | P7 | Name the second annotator | Steps 6–7 | open |
 | P8 | Approve `six` dependency | Step 0 | open |
 | P9 | Run notebooks/01_eda.ipynb then 02_train.ipynb on Colab, paste outputs listed in docs/steps/step-01-report.md | Step 1 real numbers | open (needs P3) |
+| P10 | Run notebooks/03_audit.ipynb, paste outputs listed in docs/steps/step-02-report.md | Step 2 real numbers | open (needs P9) |
+| P11 | Taxonomy sign-off (a) sayable flags (b) coarse labels (c) REGION_RATING in `other`; education sayable? | Step 2 | open |

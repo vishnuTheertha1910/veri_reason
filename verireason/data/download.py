@@ -9,7 +9,6 @@ Run:  python -m verireason.data.download --config configs/default.yaml
 """
 
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
@@ -23,23 +22,14 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from verireason.artifacts import sha256_file
 from verireason.config import load_config
 
 MANIFEST_NAME = "MANIFEST.json"
-HASH_CHUNK_BYTES = 1 << 20  # read 1 MiB at a time so a 690 MB CSV never sits in RAM
 
 
 class DownloadError(RuntimeError):
     """A download, unzip or checksum step failed; the message says what to do."""
-
-
-def sha256_of(path: Path) -> str:
-    """Hash a file in chunks (the largest raw file is ~690 MB)."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(HASH_CHUNK_BYTES), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def read_manifest(raw_dir: Path) -> dict[str, dict[str, Any]]:
@@ -65,7 +55,7 @@ def write_manifest(raw_dir: Path, name: str) -> Path:
     entries[name] = {
         "file": name,
         "bytes": path.stat().st_size,
-        "sha256": sha256_of(path),
+        "sha256": sha256_file(path),
         "downloaded_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     entries = [entries[key] for key in sorted(entries)]
@@ -189,7 +179,7 @@ def download(cfg: dict[str, Any]) -> None:
     for name in cfg["data"]["files"]:
         path = raw_dir / name
         if path.exists():
-            actual = sha256_of(path)
+            actual = sha256_file(path)
             if actual != previous[name]["sha256"]:
                 raise DownloadError(
                     f"Checksum mismatch for {name}: manifest has "

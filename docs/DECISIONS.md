@@ -47,6 +47,22 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-004: Split-payment change-request trigger (2026-12-04, Step 1 review R1-02, confirmed by Vishnu)
+
+Step 1's real EDA run measures the per-row and per-instalment versions of INST_UNDERPAID_SHARE and INST_LATE_SHARE. A change request to ARCHITECTURE §4.2 is raised if either condition holds:
+- more than **10%** of "underpaid" flags are false;
+- the Spearman rank correlation between the two versions is **below 0.9** for either share.
+
+Vishnu confirmed both thresholds, so the "provisional" mark in the config and report no longer applies.
+
+---
+
+## D-003: `family_hint` stays out of `feature_schema.json` (2026-12-04, Step 1 review R1-07)
+
+The family mapping lives only in the Step 2 taxonomy, never in the feature schema. Adding it to the schema later would change the reference model's input hash. The orchestrator recorded this on the reviewer's recommendation. It is not an architecture change.
+
+---
+
 ## Architecture DECISIONS (answered by Vishnu, 2026-12-02, on architecture v0.3)
 
 Options and pros/cons are in `docs/architecture/ARCHITECTURE.md` §12. This records the choices only.

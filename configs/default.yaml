@@ -21,6 +21,38 @@ data:                            # DATA_PLAN §1.1 and §1.4
     - installments_payments.csv
     - HomeCredit_columns_description.csv
 
+features:                        # DATA_PLAN §3 (DEC-04 = A, DEC-02 = A)
+  protected:                     # moved to protected.parquet, never a model input
+    - CODE_GENDER
+    - DAYS_BIRTH
+    - NAME_FAMILY_STATUS
+    - CNT_CHILDREN
+    - CNT_FAM_MEMBERS
+  drop:                          # process metadata, not a defensible credit reason
+    - WEEKDAY_APPR_PROCESS_START
+    - HOUR_APPR_PROCESS_START
+  days_employed_anomaly: 365243  # placeholder value -> NaN + DAYS_EMPLOYED_ANOM flag
+  recent_days: 365               # BUREAU_RECENT_COUNT / PREV_RECENT_COUNT window
+  schema_version: 1              # bump when the feature list or dtypes change
+
+eda:                             # Task 1.2
+  top_missing: 20
+  split_check:                   # review R1-02: per-row vs per-instalment repayment shares
+    diff_tolerance: 0.1          # an applicant "differs" if |row share - instalment share| > this
+    # float32 parts of a split payment can sum a few ulps below the amount due (review
+    # R2-01: ~11% of fully paid 2-part instalments). Relative, because the ulp grows with
+    # the amount; 1e-6 is far below one cent on any instalment in the data.
+    amount_rel_tol: 1.0e-6
+    # Change-request trigger, fixed BEFORE the real run (D-004, confirmed by Vishnu):
+    # raise a CR on ARCHITECTURE §4.2 if false underpaid flags > 10% of underpaid rows,
+    # or Spearman rho < 0.9 for either share.
+    max_false_underpaid_share: 0.10
+    min_spearman: 0.9
+
+model:                           # Task 1.6-1.7 (ARCHITECTURE C3, C4)
+  ref_version: 1                 # tag = ref-v<ref_version>-<git7>
+  ci_level: 0.95                 # bootstrap CI of test AUC (eval.auc_bootstrap resamples)
+
 split:                           # ARCHITECTURE §4.1: stratified on TARGET
   train: 0.70
   valid: 0.15

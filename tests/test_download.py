@@ -10,6 +10,7 @@ import zipfile
 
 import pytest
 
+from verireason.artifacts import sha256_file
 from verireason.data import download as dl
 
 RULES_URL = "https://www.kaggle.com/competitions/home-credit-default-risk/rules"
@@ -55,7 +56,7 @@ def test_download_fetches_missing_files_and_writes_manifest(tmp_path, monkeypatc
     raw_dir = tmp_path / "raw"
     entries = dl.read_manifest(raw_dir)
     assert set(entries) == {"a.csv", "b.csv"}
-    assert entries["a.csv"]["sha256"] == dl.sha256_of(raw_dir / "a.csv")
+    assert entries["a.csv"]["sha256"] == sha256_file(raw_dir / "a.csv")
 
 
 def test_rerun_skips_existing_files_and_keeps_timestamp(tmp_path, monkeypatch):

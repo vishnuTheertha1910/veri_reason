@@ -83,6 +83,15 @@ policy:                          # ARCHITECTURE §4.4, DEC-03
 
 shap:                            # ARCHITECTURE C6
   additivity_tol: 1.0e-3
+  hash_decimals: 6               # shap_sha256 rounds the contribs row to 6 decimals (C11)
+
+reasons:                         # ARCHITECTURE C11, Task 3.3
+  version: 1                     # tag = reasons-v<version>-<git7>
+
+letter:                          # WriterInput placeholders (ARCHITECTURE C11); not a real lender
+  lender_name: "Example Finance Ltd"
+  # No digits on purpose: verifier rule R5 would treat them as numbers to justify.
+  grievance_contact: "the Grievance Redressal Officer, Example Finance Ltd, at grievance@example-finance.example"
 
 audit:                           # ARCHITECTURE C7
   assoc_flag: 0.3

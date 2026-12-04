@@ -76,3 +76,35 @@ Runtime and peak RSS of the run: PENDING REAL RUN.
 - |ρ| only sees monotone relations. η sees differences in group means (of ranks), not differences in spread or shape. V sees any pattern between categories.
 - Bias-uncorrected V and η rise slightly with the number of categories by chance alone; at 50k rows this chance level is far below 0.3, so it cannot create a flag on its own.
 - Recoverability can be high even when no single pair is flagged, because many weak proxies add up.
+
+---
+
+## Reasons and unsayable audit (Step 3: ARCHITECTURE C6, C7, C11; objectives O2, O3)
+
+**Status: PENDING REAL RUN** (`notebooks/04_reasons.ipynb`, i.e. `python -m verireason.reasons.engine --config configs/default.yaml` then `python -m verireason.reasons.audit --unsayable --config configs/default.yaml`). Source files: the engine's printed JSON and `artifacts/reasons/<tag>/manifest.json`; `results/audit/unsayable.json`; `results/reasons/family_top1.csv`. Report: `docs/steps/step-03-report.md`.
+
+### Setup
+- Family SHAP comes from XGBoost's native `pred_contribs` (path-dependent TreeSHAP, log-odds), summed per taxonomy family, for every **rejected test** applicant under the 20% policy.
+- The reasons are **ungated**: the top 3 families with SHAP > 0, all at level `specific`, with `stability = null`. Opaque families (`credit_bureau_score`, `other`) keep their own vague label and no tips. The stability gate comes in Step 4.
+- The percentages below are out of all rejected test applicants.
+
+### Table 5: engine run
+| quantity | value |
+|---|---|
+| rejected test applicants (`n_rejected`) | PENDING REAL RUN |
+| max additivity error (tolerance 1e-3) | PENDING REAL RUN |
+| applicants with 1 / 2 / 3 stated reasons | PENDING REAL RUN |
+| generic-only (no positive family) | PENDING REAL RUN |
+| runtime, peak RSS | PENDING REAL RUN |
+
+### Table 6: unsayable audit (O3)
+| quantity | value |
+|---|---|
+| % whose #1 reason is opaque (`pct_top1_opaque`) | PENDING REAL RUN |
+| % with an opaque family in the top 3 (`pct_any_top3_opaque`) | PENDING REAL RUN |
+| % whose #1 reason is `other` (`pct_top1_other`) | PENDING REAL RUN |
+
+### Table 7: family share of the #1 reason (O2, `family_top1.csv`)
+| family | sayable | n top-1 | % top-1 |
+|---|---|---|---|
+| PENDING REAL RUN | | | |

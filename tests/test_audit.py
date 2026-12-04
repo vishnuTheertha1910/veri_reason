@@ -7,18 +7,32 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
+from fixtures.synthetic import (
+    FAST_XGB,
+    mini_taxonomy_dict,
+    synthetic_table,
+    write_mini_taxonomy,
+    write_processed,
+)
 
 from verireason.config import load_config
+from verireason.model.policy import baseline
+from verireason.model.train import tune
 from verireason.reasons.audit import (
     correlation_ratio,
     cramers_v,
+    family_top1_counts,
     proxy_audit,
     proxy_summary_by_family,
     recoverability,
     run_audit,
+    run_unsayable,
     stratified_sample,
+    unsayable_audit,
 )
-from verireason.reasons.taxonomy import load_taxonomy
+from verireason.reasons.engine import run_engine
+from verireason.reasons.taxonomy import Taxonomy, load_taxonomy
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TAXONOMY_PATH = REPO_ROOT / "configs" / "taxonomy.yaml"
@@ -363,3 +377,84 @@ def test_run_audit_writes_the_three_files(tmp_path, cfg):
     assert recov["peak_rss_mb"] > 0
     assert len(recov["taxonomy_sha256"]) == 64  # R1-08: which YAML made the family column
     assert "git_sha" in recov
+
+
+# --- unsayable audit (Task 3.4) ------------------------------------------------------------
+# mini taxonomy columns: fam_a (sayable), fam_b (sayable), score (opaque), other (opaque)
+HAND_F = np.array(
+    [
+        [0.5, 0.1, 0.9, 0.0],  # score, fam_a, fam_b      -> top-1 opaque
+        [0.3, 0.2, -0.1, 0.4],  # other, fam_a, fam_b     -> top-1 opaque and "other"
+        [0.6, 0.2, 0.1, -0.5],  # fam_a, fam_b, score     -> opaque only at rank 3
+        [0.6, 0.5, -0.4, -0.3],  # fam_a, fam_b           -> no opaque
+        [-0.1, -0.1, -0.1, -0.1],  # nothing positive      -> no top-1 at all
+        [0.6, 0.5, 0.4, 0.3],  # fam_a, fam_b, score; other (rank 4) is outside the top 3
+    ],
+    dtype=np.float32,
+)
+
+
+@pytest.fixture(scope="module")
+def mini_tax():
+    return Taxonomy.model_validate(mini_taxonomy_dict())
+
+
+def test_unsayable_audit_matches_hand_percentages(mini_tax):
+    result = unsayable_audit(HAND_F, mini_tax, k=3)
+    assert result["n_rejected"] == 6
+    assert result["n_no_positive"] == 1
+    assert result["opaque_families"] == ["score", "other"]
+    assert result["pct_top1_opaque"] == pytest.approx(100 * 2 / 6)  # rows 0, 1
+    assert result["pct_any_top3_opaque"] == pytest.approx(100 * 4 / 6)  # rows 0, 1, 2, 5
+    assert result["pct_top1_other"] == pytest.approx(100 * 1 / 6)  # row 1
+
+
+def test_unsayable_audit_respects_k(mini_tax):
+    # with k = 2, rows 2 and 5 have only fam_a and fam_b in their top 2
+    result = unsayable_audit(HAND_F, mini_tax, k=2)
+    assert result["pct_any_top3_opaque"] == pytest.approx(100 * 2 / 6)
+    assert result["top_k"] == 2
+
+
+def test_family_top1_counts_matches_hand_counts(mini_tax):
+    counts = family_top1_counts(HAND_F, mini_tax)
+    assert counts["family"].tolist() == ["fam_a", "fam_b", "score", "other", "none"]
+    assert counts["n_top1"].tolist() == [3, 0, 1, 1, 1]
+    assert counts["pct_top1"].tolist() == pytest.approx([50.0, 0.0, 100 / 6, 100 / 6, 100 / 6])
+    assert counts["sayable"].tolist() == [True, True, False, False, None]
+
+
+def engine_run(mini_cfg: dict, tmp_path: Path) -> Path:
+    """Train, fit the policy and run the engine on the synthetic tables; return the
+    taxonomy path the engine used."""
+    mini_cfg["xgb"].update(FAST_XGB)
+    write_processed(mini_cfg, synthetic_table(3000, seed=5))
+    tune(mini_cfg)
+    baseline(mini_cfg)
+    taxonomy_path = tmp_path / "tax.yaml"
+    write_mini_taxonomy(taxonomy_path)
+    run_engine(mini_cfg, taxonomy_path)
+    return taxonomy_path
+
+
+def test_run_unsayable_writes_both_result_files(mini_cfg, tmp_path):
+    taxonomy_path = engine_run(mini_cfg, tmp_path)
+    record = run_unsayable(mini_cfg, taxonomy_path)
+
+    results = Path(mini_cfg["paths"]["results_dir"])
+    saved = json.loads((results / "audit" / "unsayable.json").read_text(encoding="utf-8"))
+    assert saved == record
+    assert 0 <= record["pct_top1_opaque"] <= record["pct_any_top3_opaque"] <= 100
+    counts = pd.read_csv(results / "reasons" / "family_top1.csv")
+    assert counts["n_top1"].sum() == record["n_rejected"]
+
+
+def test_run_unsayable_refuses_a_different_taxonomy(mini_cfg, tmp_path):
+    taxonomy_path = engine_run(mini_cfg, tmp_path)
+    edited = mini_taxonomy_dict()
+    edited["version"] = "tax-test-edited"
+    other_path = tmp_path / "tax_edited.yaml"
+    other_path.write_text(yaml.safe_dump(edited), encoding="utf-8")
+    assert taxonomy_path.read_bytes() != other_path.read_bytes()
+    with pytest.raises(ValueError, match="taxonomy"):
+        run_unsayable(mini_cfg, other_path)

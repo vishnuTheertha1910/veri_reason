@@ -15,6 +15,8 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from verireason.config import config_sha256
 
 HASH_CHUNK_BYTES = 1 << 20  # read 1 MiB at a time so a 690 MB CSV never sits in RAM
@@ -28,6 +30,22 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(HASH_CHUNK_BYTES), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def sha256_array(values: np.ndarray, decimals: int) -> str:
+    """Fingerprint of a stored numeric array, e.g. one applicant's SHAP row (C11 shap_sha256).
+
+    It proves "this record was built from exactly this stored row". It is NOT a
+    cross-machine reproducibility check: rounding to `decimals` (then float32) removes
+    -0.0 and sub-10**-decimals representation differences of this row, but noise that
+    crosses a rounding boundary still changes the hash (review R1-03 measured 62% of rows
+    changing under 1-ulp noise on every value). To verify a recomputation, compare the
+    contributions with np.allclose (e.g. atol=1e-5), not the hashes.
+    Adding 0.0 turns -0.0 into 0.0: equal numbers with different bytes.
+    """
+    rounded = np.round(np.asarray(values, dtype=np.float64), decimals) + 0.0
+    data = np.ascontiguousarray(rounded.astype(np.float32))
+    return hashlib.sha256(data.tobytes()).hexdigest()
 
 
 def git_sha() -> str:

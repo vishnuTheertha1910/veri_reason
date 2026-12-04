@@ -20,7 +20,13 @@ and 50k rows estimate an association of 0.3 far more precisely than the 0.3 cut-
 This is the only module that reads protected.parquet (DATA_PLAN §3.3). It writes only
 aggregate statistics, never applicant rows.
 
+The unsayable audit (Task 3.4, needs the Step 3 SHAP) asks a different O3 question: how
+often is the reference model's honest top reason a family we may not explain (opaque:
+external scores, `other`)? A high share means many letters must use vague wording even
+when the model is sure. That is a cost of lawful reasons, so we measure it.
+
 Run:  python -m verireason.reasons.audit --config configs/default.yaml
+      python -m verireason.reasons.audit --unsayable --config configs/default.yaml
 """
 
 import argparse
@@ -41,7 +47,8 @@ from verireason.artifacts import git_sha, sha256_file
 from verireason.config import config_sha256, load_config
 from verireason.data.features import processed_dir
 from verireason.data.load import PROTECTED_FILE, interim_dir, peak_rss_mb
-from verireason.reasons.taxonomy import Taxonomy, load_taxonomy, map_features
+from verireason.reasons.shap_groups import group_to_families, ranked_positive
+from verireason.reasons.taxonomy import Taxonomy, family_index, load_taxonomy, map_features
 
 # A missing categorical value is its own category (C7): "not given" can itself be informative.
 MISSING_LABEL = "<missing>"
@@ -55,6 +62,8 @@ AUDIT_COLUMNS = [
     "rank",
     "dropped_classes",
 ]
+OTHER_FAMILY = "other"  # the catch-all opaque family (ARCHITECTURE C5)
+NO_POSITIVE = "none"  # family_top1_counts row for applicants with no positive family
 
 
 def is_categorical(values: pd.Series) -> bool:
@@ -389,14 +398,120 @@ def run_audit(cfg: dict[str, Any], taxonomy_path: str | Path) -> dict[str, Any]:
     return record
 
 
+def opaque_mask(tax: Taxonomy) -> np.ndarray:
+    """bool[K] in family_index order: True for families we may not explain (sayable: false)."""
+    sayable = {family.id: family.sayable for family in tax.families}
+    return np.array([not sayable[family] for family in family_index(tax)])
+
+
+def unsayable_audit(F_ref: np.ndarray, tax: Taxonomy, k: int) -> dict[str, Any]:
+    """How often the reference model's honest reasons are opaque (ARCHITECTURE C7, O3).
+
+    F_ref is float[n, K] family SHAP of the rejected applicants (family_index order).
+    Reasons are ranked exactly as the engine ranks them (ranked_positive), so these
+    percentages describe the reasons the letters state before the gate:
+    - pct_top1_opaque: the #1 reason is opaque;
+    - pct_any_top3_opaque: at least one of the top-k reasons is opaque (k = top_k = 3);
+    - pct_top1_other: the #1 reason is the `other` bucket.
+    Percentages are of ALL rejected applicants. One with no positive family has no #1
+    reason, so it counts as not opaque; their number is n_no_positive.
+    """
+    families = family_index(tax)
+    opaque = opaque_mask(tax)
+    ranked = ranked_positive(F_ref, k)  # [n, k], -1 where fewer than k are positive
+    present = ranked >= 0
+    # opaque[-1] reads the last family, so padded slots are masked out by `present`.
+    is_opaque = present & opaque[ranked]
+    top1_is_other = present[:, 0] & (ranked[:, 0] == families.index(OTHER_FAMILY))
+    return {
+        "n_rejected": int(len(F_ref)),
+        "top_k": k,
+        "opaque_families": [f for f, is_op in zip(families, opaque, strict=True) if is_op],
+        "pct_top1_opaque": float(100 * is_opaque[:, 0].mean()),
+        "pct_any_top3_opaque": float(100 * is_opaque.any(axis=1).mean()),
+        "pct_top1_other": float(100 * top1_is_other.mean()),
+        "n_no_positive": int((~present[:, 0]).sum()),
+    }
+
+
+def family_top1_counts(F_ref: np.ndarray, tax: Taxonomy) -> pd.DataFrame:
+    """How often each family is the #1 reason among the rejected (O2, family_top1.csv).
+
+    One row per family in family_index order, plus a final NO_POSITIVE row, so the counts
+    add up to the number of rejected applicants. pct_top1 is out of all rejected.
+    """
+    families = family_index(tax)
+    top1 = ranked_positive(F_ref, 1)[:, 0]
+    counts = np.bincount(top1[top1 >= 0], minlength=len(families))
+    n_none = int((top1 < 0).sum())
+    table = pd.DataFrame(
+        {
+            "family": [*families, NO_POSITIVE],
+            "sayable": [*(~opaque_mask(tax)).tolist(), None],
+            "n_top1": [*counts.tolist(), n_none],
+        }
+    )
+    table["pct_top1"] = 100 * table["n_top1"] / len(F_ref)
+    return table
+
+
+def run_unsayable(cfg: dict[str, Any], taxonomy_path: str | Path) -> dict[str, Any]:
+    """Unsayable audit on the current reasons run. Writes results/audit/unsayable.json and
+    results/reasons/family_top1.csv; returns the unsayable.json record.
+
+    Family SHAP is rebuilt from contribs_ref.npy with the feature order saved in the
+    reasons manifest. The taxonomy file must be the one the engine used: grouping with an
+    edited taxonomy would audit reasons that no letter states, so a different file hash
+    raises ValueError.
+    """
+    artifact_dir = Path(cfg["paths"]["artifact_dir"])
+    current = json.loads((artifact_dir / "CURRENT.json").read_text(encoding="utf-8"))
+    folder = artifact_dir / "reasons" / current["reasons"]
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    taxonomy_sha256 = sha256_file(Path(taxonomy_path))
+    if taxonomy_sha256 != manifest["inputs"]["taxonomy.yaml"]:
+        raise ValueError(
+            f"{taxonomy_path} is not the taxonomy the reasons run {folder.name} used: "
+            "run python -m verireason.reasons.engine again"
+        )
+    tax = load_taxonomy(taxonomy_path)
+    contribs = np.load(folder / "contribs_ref.npy")
+    F_ref, _ = group_to_families(contribs, manifest["feature_names"], tax)
+
+    record = {
+        "reasons_tag": folder.name,
+        "taxonomy_version": tax.version,
+        "taxonomy_sha256": taxonomy_sha256,
+        **unsayable_audit(F_ref, tax, cfg["stability"]["top_k"]),
+    }
+    results = Path(cfg["paths"]["results_dir"])
+    (results / "audit").mkdir(parents=True, exist_ok=True)
+    text = json.dumps(record, indent=2) + "\n"
+    (results / "audit" / "unsayable.json").write_text(text, encoding="utf-8")
+    (results / "reasons").mkdir(parents=True, exist_ok=True)
+    family_top1_counts(F_ref, tax).to_csv(results / "reasons" / "family_top1.csv", index=False)
+    return record
+
+
 def main() -> None:
-    """Run the audit and print what the step report needs: the flagged pairs, the
-    REGION_RATING_CLIENT* rows (DEC-14 = B), the family summary and recoverability."""
-    parser = argparse.ArgumentParser(description="Proxy audit and recoverability (Step 2).")
+    """Run the proxy audit, or with --unsayable the unsayable audit, and print what the
+    step report needs. Proxy audit: the flagged pairs, the REGION_RATING_CLIENT* rows
+    (DEC-14 = B), the family summary and recoverability. Unsayable audit: unsayable.json
+    and family_top1.csv."""
+    parser = argparse.ArgumentParser(description="Proxy audit (Step 2), unsayable audit (Step 3).")
     parser.add_argument("--config", default="configs/default.yaml")
     parser.add_argument("--taxonomy", default="configs/taxonomy.yaml")
+    parser.add_argument(
+        "--unsayable", action="store_true", help="unsayable audit (needs the engine run first)"
+    )
     args = parser.parse_args()
     cfg = load_config(args.config)
+
+    if args.unsayable:
+        print(json.dumps(run_unsayable(cfg, args.taxonomy), indent=2))
+        top1 = Path(cfg["paths"]["results_dir"]) / "reasons" / "family_top1.csv"
+        print(pd.read_csv(top1).to_string(index=False))
+        return
 
     record = run_audit(cfg, args.taxonomy)
     out = Path(cfg["paths"]["results_dir"]) / "audit"

@@ -9,6 +9,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import yaml
 
 from verireason.data.features import make_schema, make_splits, processed_dir
 
@@ -43,3 +44,80 @@ def write_processed(cfg: dict, table: pd.DataFrame) -> None:
     schema = make_schema(table.drop(columns=["SK_ID_CURR", "TARGET"]), cfg)
     (out / "feature_schema.json").write_text(json.dumps(schema), encoding="utf-8")
     make_splits(table, cfg)
+
+
+def mini_taxonomy_dict() -> dict:
+    """A 5-family taxonomy for the synthetic tables (Step 3 tests).
+
+    The real taxonomy maps real Home Credit columns; the synthetic tables have F1, F2 and
+    REGION. Layout, in family_index order: fam_a (sayable: F1, F2), fam_b (sayable: F3,
+    absent from the synthetic table, so its column is always 0), score (opaque, no
+    feature in the table), other (opaque: REGION), plus a protected family (left out of
+    family_index). Two opaque families let the tests tell "top-1 opaque" from
+    "top-1 other" apart.
+    """
+    return {
+        "version": "tax-test",
+        "coarse_groups": [
+            {"id": "grp_one", "label_en": "the first group", "aliases": ["group one"]}
+        ],
+        "generic": {"label_en": "the overall assessment", "aliases": ["overall assessment"]},
+        "dropped_columns": ["SK_ID_CURR", "TARGET"],
+        "families": [
+            {
+                "id": "fam_a",
+                "label_en": "the first factor",
+                "coarse_group": "grp_one",
+                "features": ["F1", "F2"],
+                "sayable": True,
+                "protected": False,
+                "allowed_tips": ["Tip for the first factor."],
+                "aliases": ["alpha"],
+            },
+            {
+                "id": "fam_b",
+                "label_en": "the second factor",
+                "coarse_group": "grp_one",
+                "features": ["F3"],
+                "sayable": True,
+                "protected": False,
+                "allowed_tips": [],
+                "aliases": ["beta"],
+            },
+            {
+                "id": "score",
+                "label_en": "an external score",
+                "coarse_group": None,
+                "features": ["EXT"],
+                "sayable": False,
+                "protected": False,
+                "allowed_tips": [],
+                "aliases": ["external score"],
+            },
+            {
+                "id": "other",
+                "label_en": "other information",
+                "coarse_group": None,
+                "features": ["REGION"],
+                "sayable": False,
+                "protected": False,
+                "allowed_tips": [],
+                "aliases": ["miscellaneous"],
+            },
+            {
+                "id": "personal",
+                "label_en": "personal characteristics",
+                "coarse_group": None,
+                "features": ["GENDER"],
+                "sayable": False,
+                "protected": True,
+                "allowed_tips": [],
+                "aliases": [],
+            },
+        ],
+    }
+
+
+def write_mini_taxonomy(path) -> None:
+    """Write mini_taxonomy_dict() as YAML, for code that takes a taxonomy file path."""
+    path.write_text(yaml.safe_dump(mini_taxonomy_dict()), encoding="utf-8")

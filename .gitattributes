@@ -1,0 +1,2 @@
+# Store text files with LF everywhere, whatever editor or OS wrote them (review R2-04).
+* text=auto eol=lf

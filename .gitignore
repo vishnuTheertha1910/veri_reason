@@ -26,3 +26,13 @@ models/
 Thumbs.db
 .vscode/
 .idea/
+
+# DATA_PLAN §6 (merged in Step 0)
+data/*
+!data/human_eval/
+artifacts/
+*.ubj
+*.npy
+!tests/fixtures/*.parquet
+.ipynb_checkpoints/
+*.egg-info/

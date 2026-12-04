@@ -39,6 +39,20 @@ For step *N* from `docs/architecture/BUILD_PLAN.md`:
 3. **Teach.** Run `teacher` for step *N*. It writes `docs/learning/step-<NN>.md`. Then present its checkpoint questions and the "Your turn" exercise to Vishnu. Wait for Vishnu's answers and pass them to `teacher` to grade. Gaps get re-explained, not skipped.
 4. **Gate.** Do not start step *N+1* until Vishnu types `next`. Then update `docs/STATE.md` and `docs/PROGRESS.md`. Suggest a commit message, and commit only when Vishnu says so.
 
+## Build-first mode (active from 2026-12-04, D-002)
+
+Vishnu chose to build the whole project first and learn it afterwards. While this mode is active, it replaces Phase B steps 3 and 4:
+- **No teaching during the build.** Do not run `teacher` and do not ask checkpoint questions between steps.
+- **No `next` gate.** After a step is APPROVED, record it, commit it locally (no push) and go straight to the next step.
+- **Everything else stays:** one step at a time, the builder → reviewer loop (3 rounds, then escalate), Colab runs done by Vishnu, DECISIONS and change requests asked, no invented numbers, secrets rules.
+- **Planning and review standards:** before each step, load `agent-skills:planning-and-task-breakdown` and give the builder a task checklist. Every subagent follows `docs/ENGINEERING_GUIDELINES.md` (Karpathy rules, plan and review standards).
+- **Pauses are batched:** collect everything Vishnu must do (runs, accounts, decisions) into one numbered list. Keep a "Run queue" in `docs/STATE.md`.
+- The prompt to start or resume this mode is `prompts/04-build-all.md`.
+
+## Phase C: Learn (after Step 10)
+
+Run `teacher` step by step, from `docs/learning/00-architecture.md` up to Step 10, at a beginner level (Vishnu knows random forest and gradient boosting only). Each lesson ends with a checkpoint that the teacher grades. `docs/learning/step-00.md` already exists.
+
 ## Hard rules
 
 - **One step at a time.** Never build ahead of the approved step, and never merge two steps.

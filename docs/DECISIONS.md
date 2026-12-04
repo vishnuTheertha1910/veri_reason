@@ -33,6 +33,20 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-002: Build first, learn afterwards (2026-12-04)
+
+**Context.** Learning each step before building the next was too slow and too hard to follow for Vishnu at this stage.
+
+**Options considered**
+1. Keep the per-step teaching gate.
+2. Build all steps first, then learn them in order.
+
+**Choice:** Option 2. Teaching moves to Phase C, after Step 10. The builder → reviewer loop, Colab runs, DECISIONS and change requests are unchanged. Steps are committed locally after approval, without a `next` gate.
+
+**Reason.** Vishnu's request. **Risk, accepted:** he will not be able to explain the code until Phase C. Phase C must finish before the viva or demo.
+
+---
+
 ## Architecture DECISIONS (answered by Vishnu, 2026-12-02, on architecture v0.3)
 
 Options and pros/cons are in `docs/architecture/ARCHITECTURE.md` §12. This records the choices only.

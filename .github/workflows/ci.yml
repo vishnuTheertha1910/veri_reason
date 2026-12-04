@@ -1,0 +1,30 @@
+# CI (ARCHITECTURE §8.4): install from the lock, lint, and run the tests that need no
+# Kaggle data, no NLI model and no LLM keys. Docker build is added in Step 8 (Task 8.4).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read # least privilege; CI writes nothing
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # DEC-01
+          cache: pip
+      - name: Install (lock file as constraint)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -c requirements-lock.txt -e ".[dev]"
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Test
+        run: pytest -m "not data and not nli and not llm"

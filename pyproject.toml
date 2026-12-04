@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verireason"
+version = "0.1.0"
+description = "Lawful, stable, faithful and auditable loan-rejection reasons from a credit model."
+readme = "README.md"
+# DEC-01: Python 3.12 everywhere (Colab ships 3.12; XGBoost 3.3 needs >= 3.12).
+requires-python = ">=3.12,<3.13"
+# Lower-bound pins only; exact versions live in requirements-lock.txt (ARCHITECTURE §9).
+dependencies = [
+    "numpy>=2.0",               # arrays and tables
+    "pandas>=2.2",              # arrays and tables
+    "pyarrow>=16",              # Parquet and fast CSV
+    "xgboost>=3.3,<3.4",        # model + native TreeSHAP (pred_contribs); xgboost-cpu in Docker only
+    "scikit-learn>=1.5",        # split, AUC, Cohen's kappa
+    "scipy>=1.13",              # chi-squared for Cramer's V (already a scikit-learn dependency; declared explicitly)
+    "pyyaml>=6.0",              # configs
+    "pydantic>=2.7",            # schemas
+    "fastapi>=0.115",           # service
+    "uvicorn>=0.30",            # service
+    "httpx>=0.27",              # FastAPI TestClient
+    "openai>=1.40",             # one client for the Gemini and Groq OpenAI-compatible endpoints (DEC-08 = B)
+    "python-dotenv>=1.0",       # .env loading for secrets
+    "matplotlib>=3.9",          # tau trade-off plot
+]
+
+[project.optional-dependencies]
+# Offline evaluation only (DEC-09 = C, Steps 6-7); never installed in the service image.
+# MiniCheck is pinned to a commit hash because it has no PyPI release.
+nli = [
+    "minicheck @ git+https://github.com/Liyan06/MiniCheck.git@b58b9fa69acbd1015ec970fa65dd752413a053d2",
+    "torch>=2.3",
+    "transformers>=4.44",
+]
+dashboard = [
+    "streamlit>=1.38",          # ops dashboard (O9)
+]
+kaggle = [
+    "kaggle>=2.2",              # Home Credit download (Task 0.3); 2.x for access-token auth
+    "six",                      # kaggle 2.2.5 imports six but does not declare it; remove when kaggle declares it
+]
+dev = [
+    "pytest>=8.0",              # tests
+    "ruff>=0.6",                # lint and format
+    "psutil>=6.0",              # RSS / RAM logging
+    "uv>=0.4",                  # lock generation (uv pip compile), dev-time only
+]
+
+[tool.setuptools.packages.find]
+include = ["verireason*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# CI runs: pytest -m "not data and not nli and not llm"
+markers = [
+    "data: needs the real Kaggle files in data/raw",
+    "nli: needs the nli extra (torch, MiniCheck)",
+    "llm: makes a real LLM API call (needs keys and quota)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# docs/ holds frozen design docs; ruff 0.17 formats Python snippets inside Markdown.
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+# E/F = pycodestyle + pyflakes, I = import order, UP = modern syntax, B = common bugs.
+select = ["E", "F", "I", "UP", "B"]

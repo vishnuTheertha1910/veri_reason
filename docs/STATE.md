@@ -8,10 +8,11 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | Architecture version | v1.0 (frozen; content = v0.4.1) |
 | Architecture frozen | yes, 2026-12-03 |
 | Architecture review round | 4 |
-| Current build step | Step 0 (not started) |
-| Step review round | 0 |
-| Teacher checkpoint | 00-architecture: PASS with gap (see LEARNING_LOG); follow-up "100% rule" question left unanswered |
-| Waiting on | Vishnu: `next` to start Step 0 |
+| Current build step | Step 0: code APPROVED (review round 3); DONE-PENDING-Vishnu external items |
+| Step review round | 3 (APPROVED) |
+| Mode | BUILD-FIRST (D-002, 2026-12-04): no teaching or `next` gate until Step 10; resume with prompts/04-build-all.md |
+| Teacher checkpoint | deferred to Phase C. step-00 lesson written, not answered. 00-architecture: PASS with gap |
+| Waiting on | Vishnu: P2 Kaggle rules clause, P3 Kaggle token + 2 download runs, P4 Groq/Gemini keys + console limits (→ DEC-15), P5 GitHub remote + CI, P6 Colab run, P7 annotator name, P8 approve `six`; then step-00 checkpoint |
 | Last updated | 2026-12-03 |
 
 ## History
@@ -31,3 +32,16 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | 2026-12-02 | Teacher wrote docs/learning/00-architecture.md. Note for Step 4: ARCHITECTURE §5.4 vs §5.3 differ on unstable opaque families (generic vs dropped_unstable); builder must pin it with a gate test. |
 | 2026-12-03 | Vishnu asked for beginner-level teaching (knows RF/GBM basics only). Teacher rewrote 00-architecture.md. DECISIONS.md DEC-16 buffer corrected 29 h → 34 h (matches BUILD_PLAN §2). |
 | 2026-12-03 | Checkpoint: exercise half done by hand (correct); Q1–Q3 answers shown on request; explain-back graded PASS with gap. Vishnu typed `approve architecture`: **frozen at v1.0**. Changes now need a change request. |
+| 2026-12-03 | Step 0 built. Vishnu installed Python 3.12.10 (venv from lock OK). Review: R1 CHANGES_REQUIRED (3 MAJOR), R2 CHANGES_REQUIRED (1 MAJOR, manifest integrity), R3 APPROVED. 29 tests, ruff clean. Groq key in Windows env is invalid (401). Teacher step-00 lesson started. |
+| 2026-12-04 | Teacher wrote docs/learning/step-00.md. Vishnu switched to build-first mode (D-002): teaching moves to Phase C after Step 10. Prompt: prompts/04-build-all.md. |
+
+## Run queue (things only Vishnu can do)
+| # | Item | For | Status |
+|---|---|---|---|
+| P2 | Kaggle rules clause | Step 0 | open |
+| P3 | Kaggle token in `.env`, run the download twice, paste outputs and MANIFEST.json | Step 0 → blocks Step 1 full run | open |
+| P4 | New Groq key and Gemini key in `.env`; console limits; run `scripts\check_llm_limits.py` | Step 0 → DEC-15, Step 5 | open |
+| P5 | GitHub repo created; push; CI result | Step 0 | open |
+| P6 | Run notebooks/00_colab_setup.ipynb on Colab, paste Python version, RAM and pytest | Step 0 | open |
+| P7 | Name the second annotator | Steps 6–7 | open |
+| P8 | Approve `six` dependency | Step 0 | open |

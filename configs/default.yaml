@@ -1,0 +1,146 @@
+# VeriReason default configuration. Every number used by the code lives here (brief §6).
+# Section list: ARCHITECTURE §9. Values are copied from the architecture; the section
+# reference is next to each. `null` means "not decided yet" and names the task that sets it.
+
+seed: 42                         # split and tuning (ARCHITECTURE §4.1)
+# The four seed streams (seed, rashomon, inject, human_eval) differ on purpose, so that
+# two samplers drawing from similar-sized pools do not pick the same positions.
+
+paths:                           # env overrides: VERIREASON_DATA_DIR, VERIREASON_ARTIFACT_DIR
+  data_dir: data
+  artifact_dir: artifacts
+  results_dir: results
+
+data:                            # DATA_PLAN §1.1 and §1.4
+  kaggle_competition: home-credit-default-risk
+  rules_url: https://www.kaggle.com/competitions/home-credit-default-risk/rules
+  files:
+    - application_train.csv
+    - bureau.csv
+    - previous_application.csv
+    - installments_payments.csv
+    - HomeCredit_columns_description.csv
+
+split:                           # ARCHITECTURE §4.1: stratified on TARGET
+  train: 0.70
+  valid: 0.15
+  test: 0.15
+
+xgb:                             # ARCHITECTURE §4.3 (starting values, not optima)
+  objective: binary:logistic
+  eval_metric: auc
+  tree_method: hist
+  learning_rate: 0.05
+  max_depth: 6
+  min_child_weight: 10
+  subsample: 0.8
+  colsample_bytree: 0.7
+  reg_lambda: 1.0
+  num_boost_round: 3000
+  early_stopping_rounds: 100
+  nthread: -1
+
+tuning_grid:                     # ARCHITECTURE §4.3: 3 x 2 x 2 = 12 fits
+  max_depth: [4, 6, 8]
+  min_child_weight: [1, 20]
+  colsample_bytree: [0.5, 0.8]
+
+policy:                          # ARCHITECTURE §4.4, DEC-03
+  reject_share: 0.20
+  reject_share_sensitivity: 0.10
+
+shap:                            # ARCHITECTURE C6
+  additivity_tol: 1.0e-3
+
+audit:                           # ARCHITECTURE C7
+  assoc_flag: 0.3
+  sample_rows: 50000
+
+rashomon:                        # ARCHITECTURE §4.5, DEC-05, DEC-06
+  seed: 4201                     # own generator for perturbation draws
+  n_candidates: 40
+  max_candidates: 60
+  eps: 0.005
+  eps_sensitivity: [0.002, 0.01]
+  seed_max: 1000000              # seed ~ U{0..10^6}
+  subsample_range: [0.7, 0.9]
+  colsample_delta: 0.1           # colsample ~ U[c - 0.1, c + 0.1]
+  colsample_clip: [0.4, 1.0]
+  auc_bootstrap: 1000
+
+stability:                       # ARCHITECTURE §5.3
+  tau: 0.8
+  top_k: 3
+  tau_grid: [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  borderline_margin: 0.06
+  n_boot: 1000
+
+writer:                          # ARCHITECTURE C13 and §6.1, DEC-08 = B
+  temperature: 0.2
+  max_tokens: 400
+  max_words: 150
+  max_retries: 4                 # backoff 1, 2, 4, 8 s
+  timeout_s: null                # set in Task 5.2
+  providers:
+    gemini:
+      base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+      key_env: GEMINI_API_KEY
+      model: null                # exact ID recorded in Task 0.5 (AI Studio)
+      rpm: null                  # measured in Task 0.5
+      rpd: null
+      tpm: null
+      tpd: null
+    groq:
+      base_url: https://api.groq.com/openai/v1
+      key_env: GROQ_API_KEY
+      model: null                # production model ID recorded in Task 0.5 (Groq console)
+      rpm: null                  # measured in Task 0.5
+      rpd: null
+      tpm: null
+      tpd: null
+
+verifier:                        # ARCHITECTURE §6.2-6.3, DEC-09 = C
+  version: v0                    # bumped when theta is frozen (Task 7.1)
+  model_check:
+    checker: minicheck-flan-t5-large
+    theta: 0.5
+    in_service: false
+
+inject:                          # ARCHITECTURE §6.4, DEC-10 = A
+  seed: 4202
+  n_per_type_dev: 50
+  n_per_type_test: 50
+
+eval:                            # ARCHITECTURE §7, BUILD_PLAN §2.1
+  default_writer: null           # set after DEC-15 (right after Task 0.5)
+  dev_partition_size: 100
+  n_letters_target: 1000
+  n_letters_floor: 300
+  auc_bootstrap: 1000
+
+human_eval:                      # ARCHITECTURE §7.3
+  seed: 4203
+  n_natural: 75
+  n_injected: 75
+
+service:                         # ARCHITECTURE §8.1
+  required_fields: []            # every raw field the feature builder reads; filled in Task 8.3
+
+bench:                           # ARCHITECTURE §8.5
+  n_template: 200
+  n_llm: 100
+
+pricing:                         # ARCHITECTURE §8.5, DEC-13; filled in Step 8 on the run date
+  usd_inr: null
+  usd_inr_source_url: null
+  usd_inr_retrieved_on: null
+  gemini:
+    price_in_usd_per_1m: null
+    price_out_usd_per_1m: null
+    source_url: null
+    retrieved_on: null
+  groq:
+    price_in_usd_per_1m: null
+    price_out_usd_per_1m: null
+    source_url: null
+    retrieved_on: null

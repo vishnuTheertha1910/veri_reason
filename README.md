@@ -1,3 +1,26 @@
+# VeriReason
+
+A rejection-reason service: it turns a credit model's decision into a written reason that is
+lawful, stable, faithful and auditable. An LLM drafts the letter, a verifier checks it, and a
+deterministic template letter is the fallback. Status: **Step 0 (setup)**. Headline numbers
+will appear here only after they are measured.
+
+## Install (Windows 11, PowerShell, Python 3.12)
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -c requirements-lock.txt -e ".[dev,kaggle]"
+pytest -q
+ruff check . ; ruff format --check .
+```
+
+Secrets go in `.env` (git-ignored); `.env.example` lists the names.
+Data: `python -m verireason.data.download --config configs/default.yaml` (accept the Kaggle
+competition rules first). Colab: `notebooks/00_colab_setup.ipynb`.
+
+---
+
 # VeriReason: Claude Code starter kit
 
 This kit gives the VeriReason (Title 1) project a structured, multi-agent workflow in Claude Code:

@@ -14,3 +14,5 @@ The `teacher` appends to this file after grading each checkpoint. Re-read any `g
 **Follow-up question.** At 80%, Ravi's letter has 3 reasons and 1 advice tip. At 100%, how many reasons and tips does it have, and which of the 3 reasons could Ravi actually do something about?
 
 **Decision:** explain-back PASS with gap (partial, no gap-grade). Lesson-00 checkpoint overall is NOT shown in his own words yet (Q1-Q3 unanswered, exercise half done). Recommend: ask the follow-up, and have him answer Q3 (4 places that block protected columns) in his own words before the architecture is frozen.
+
+- 2026-12-03 | step-00 | Lesson written (`docs/learning/step-00.md`, beginner level). Checkpoint (Q1-Q3 + "break line 193 of download.py" exercise) not yet answered.

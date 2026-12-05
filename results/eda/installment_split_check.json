@@ -1,0 +1,36 @@
+{
+  "n_rows": 13605401,
+  "n_instalments": 12862309,
+  "n_instalments_with_several_applicants": 0,
+  "share_instalments_multi_row": 0.05678544964205105,
+  "n_underpaid_rows": 1295493,
+  "share_false_underpaid_rows": 0.9976541748971242,
+  "n_single_row_flags_within_tolerance": 120,
+  "underpaid_share": {
+    "n_applicants": 339578,
+    "spearman": 0.09996162829631328,
+    "share_applicants_differ": 0.2571515233613485
+  },
+  "late_share": {
+    "n_applicants": 339578,
+    "spearman": 0.9991177964749833,
+    "share_applicants_differ": 0.029998998757281094
+  },
+  "n_underpaid_instalments": 2806,
+  "n_application_rows": 307511,
+  "n_applicants_underpaid_nonzero": 2372,
+  "share_applicants_underpaid_nonzero": 0.007713545206512937,
+  "n_instalments_due_varies": 89584,
+  "n_prev_number_pairs": 12861994,
+  "n_instalments_no_payment": 2891,
+  "n_applicants_no_payment": 1249,
+  "rule": {
+    "max_false_underpaid_share": 0.1,
+    "min_spearman": 0.9,
+    "inst_amount_rel_tol": 1e-06,
+    "inst_amount_abs_tol": 1.0,
+    "source": "D-004 (confirmed by Vishnu)"
+  },
+  "change_request_triggered": true,
+  "peak_rss_mb_so_far": 3428.9
+}

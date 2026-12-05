@@ -1,0 +1,9 @@
+{"table": "application", "csv": "application_train.csv", "csv_columns": 122, "rows": 307511, "parquet_columns": 117, "parquet_bytes": 20497698, "parquet_sha256": "a846dbe488e9decdc69ddd1e2c9919c2610d3bb2f44d01925b61b571f3ac350e", "peak_rss_mb_so_far": 1218.8}
+{"table": "bureau", "csv": "bureau.csv", "csv_columns": 17, "rows": 1716428, "parquet_columns": 7, "parquet_bytes": 15464775, "parquet_sha256": "5b29e834e73ca11a67f89f0e87cc270d1557e3475dd2f2bf42dba8dc03256a71", "peak_rss_mb_so_far": 1218.8}
+{"table": "previous_application", "csv": "previous_application.csv", "csv_columns": 37, "rows": 1670214, "parquet_columns": 3, "parquet_bytes": 9433656, "parquet_sha256": "3d175ac1fa92eb896fe9ddc6c7aeb73e86364008493fc8930c7bb00deb82bceb", "peak_rss_mb_so_far": 1218.8}
+{"table": "installments", "csv": "installments_payments.csv", "csv_columns": 8, "rows": 13605401, "parquet_columns": 7, "parquet_bytes": 221347499, "parquet_sha256": "571ca8728048da61b837b818786431f7b88319f42c4cec1596578fb90393bb26", "peak_rss_mb_so_far": 3595.8}
+wrote results\data\load_summary.json
+
+real	0m11.623s
+user	0m0.015s
+sys	0m0.016s

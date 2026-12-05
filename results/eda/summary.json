@@ -1,0 +1,63 @@
+{
+  "n_rows": 307511,
+  "n_columns": 117,
+  "target_rate": 0.08072881945686496,
+  "n_days_employed_anomaly": 55374,
+  "top_missing": {
+    "COMMONAREA_AVG": 0.6987229725115525,
+    "COMMONAREA_MODE": 0.6987229725115525,
+    "COMMONAREA_MEDI": 0.6987229725115525,
+    "NONLIVINGAPARTMENTS_AVG": 0.6943296337366793,
+    "NONLIVINGAPARTMENTS_MODE": 0.6943296337366793,
+    "NONLIVINGAPARTMENTS_MEDI": 0.6943296337366793,
+    "FONDKAPREMONT_MODE": 0.6838617155158677,
+    "LIVINGAPARTMENTS_AVG": 0.6835495315614726,
+    "LIVINGAPARTMENTS_MODE": 0.6835495315614726,
+    "LIVINGAPARTMENTS_MEDI": 0.6835495315614726,
+    "FLOORSMIN_AVG": 0.6784862980511266,
+    "FLOORSMIN_MODE": 0.6784862980511266,
+    "FLOORSMIN_MEDI": 0.6784862980511266,
+    "YEARS_BUILD_AVG": 0.6649778381911542,
+    "YEARS_BUILD_MODE": 0.6649778381911542,
+    "YEARS_BUILD_MEDI": 0.6649778381911542,
+    "OWN_CAR_AGE": 0.6599081008484249,
+    "LANDAREA_AVG": 0.5937673774271489,
+    "LANDAREA_MODE": 0.5937673774271489,
+    "LANDAREA_MEDI": 0.5937673774271489
+  },
+  "dtype_counts": {
+    "float32": 64,
+    "int8": 33,
+    "category": 14,
+    "int32": 6
+  },
+  "days_check": {
+    "bureau.DAYS_CREDIT": {
+      "min": -2922.0,
+      "max": 0.0,
+      "share_positive": 0.0
+    },
+    "previous_application.DAYS_DECISION": {
+      "min": -2922.0,
+      "max": -1.0,
+      "share_positive": 0.0
+    },
+    "installments.DAYS_INSTALMENT": {
+      "min": -2922.0,
+      "max": -1.0,
+      "share_positive": 0.0
+    },
+    "installments.DAYS_ENTRY_PAYMENT": {
+      "min": -4921.0,
+      "max": -1.0,
+      "share_positive": 0.0
+    }
+  },
+  "days_descriptions": {
+    "application_{train|test}.csv:DAYS_EMPLOYED": "How many days before the application the person started current employment",
+    "bureau.csv:DAYS_CREDIT": "How many days before current application did client apply for Credit Bureau credit",
+    "previous_application.csv:DAYS_DECISION": "Relative to current application when was the decision about previous application made",
+    "installments_payments.csv:DAYS_INSTALMENT": "When the installment of previous credit was supposed to be paid (relative to application date of current loan)",
+    "installments_payments.csv:DAYS_ENTRY_PAYMENT": "When was the installments of previous credit paid actually (relative to application date of current loan)"
+  }
+}

@@ -466,3 +466,16 @@ M2 allowed_shortfall = due * rel_tol (abs_tol dropped):
 - `share_applicants_differ` is sensitive at exactly 0.1; if it is ever used for a decision, compare with a small epsilon.
 - Pre-existing `PerformanceWarning` (fragmented frame) at `features.py` `feats.insert(0, "TARGET", ...)`; harmless, not touched (out of scope).
 - 15,868 application rows have INST_COUNT = 0 (no installment history).
+
+## Real-data runs (2026-12-05, Vishnu's PC, Windows 11, Python 3.12.10)
+
+These runs used the real Kaggle data on Vishnu's PC (16 GB RAM, other apps closed) instead of Colab. The orchestrator ran them; full logs are in `results/runs/`.
+
+| command | key output | log |
+|---|---|---|
+| `python -m verireason.data.load --config configs/default.yaml` | rows: application 307,511; bureau 1,716,428; previous 1,670,214; installments 13,605,401; peak RSS 3,595.8 MB; 11.6 s | `step01_load.log` |
+| `python -m verireason.data.eda --config configs/default.yaml` (v1.0) | target_rate 0.0807; DAYS_EMPLOYED anomaly 55,374; D-004 trigger fired → CR-01 | `step01_eda.log` |
+| `python -m verireason.model.train --config configs/default.yaml` | best config 3 (depth 4, min_child_weight 20, colsample 0.8), best_iteration 699; val AUC 0.7749; **test AUC 0.7777 [0.7702, 0.7856]** (95% bootstrap); fit_seconds 41.49; median grid fit 30.2 s; projected Rashomon hours 0.46; peak RSS 1,120.7 MB; split 215,257 / 46,127 / 46,127; 6 min 31 s total | `step01_train.log`, `results/model/tuning.csv` |
+| `python -m verireason.model.policy --config configs/default.yaml` | reject top 20%: threshold 0.1183; test rejected 9,226 of 46,127; default rate approved 0.0449 vs rejected 0.2241. Top 10% sensitivity: threshold 0.1861; default rate approved 0.0565 vs rejected 0.2992 | `step01_policy.log`, `results/model/baseline.json` |
+
+The CR-01 eda v2 and features runs are in the "CR-01 (Tasks 1.4a/1.4b)" section above. The `Done when` peak-RSS limit (≤ 6 GB) is met: the highest peak was 3,595.8 MB, in `data.load`.

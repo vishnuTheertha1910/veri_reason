@@ -1,0 +1,102 @@
+{
+  "n_rows": 307511,
+  "n_columns": 117,
+  "target_rate": 0.08072881945686496,
+  "n_days_employed_anomaly": 55374,
+  "top_missing": {
+    "COMMONAREA_AVG": 0.6987229725115525,
+    "COMMONAREA_MODE": 0.6987229725115525,
+    "COMMONAREA_MEDI": 0.6987229725115525,
+    "NONLIVINGAPARTMENTS_AVG": 0.6943296337366793,
+    "NONLIVINGAPARTMENTS_MODE": 0.6943296337366793,
+    "NONLIVINGAPARTMENTS_MEDI": 0.6943296337366793,
+    "FONDKAPREMONT_MODE": 0.6838617155158677,
+    "LIVINGAPARTMENTS_AVG": 0.6835495315614726,
+    "LIVINGAPARTMENTS_MODE": 0.6835495315614726,
+    "LIVINGAPARTMENTS_MEDI": 0.6835495315614726,
+    "FLOORSMIN_AVG": 0.6784862980511266,
+    "FLOORSMIN_MODE": 0.6784862980511266,
+    "FLOORSMIN_MEDI": 0.6784862980511266,
+    "YEARS_BUILD_AVG": 0.6649778381911542,
+    "YEARS_BUILD_MODE": 0.6649778381911542,
+    "YEARS_BUILD_MEDI": 0.6649778381911542,
+    "OWN_CAR_AGE": 0.6599081008484249,
+    "LANDAREA_AVG": 0.5937673774271489,
+    "LANDAREA_MODE": 0.5937673774271489,
+    "LANDAREA_MEDI": 0.5937673774271489
+  },
+  "dtype_counts": {
+    "float32": 64,
+    "int8": 33,
+    "category": 14,
+    "int32": 6
+  },
+  "days_check": {
+    "bureau.DAYS_CREDIT": {
+      "min": -2922.0,
+      "max": 0.0,
+      "share_positive": 0.0
+    },
+    "previous_application.DAYS_DECISION": {
+      "min": -2922.0,
+      "max": -1.0,
+      "share_positive": 0.0
+    },
+    "installments.DAYS_INSTALMENT": {
+      "min": -2922.0,
+      "max": -1.0,
+      "share_positive": 0.0
+    },
+    "installments.DAYS_ENTRY_PAYMENT": {
+      "min": -4921.0,
+      "max": -1.0,
+      "share_positive": 0.0
+    }
+  },
+  "days_descriptions": {
+    "application_{train|test}.csv:DAYS_EMPLOYED": "How many days before the application the person started current employment",
+    "bureau.csv:DAYS_CREDIT": "How many days before current application did client apply for Credit Bureau credit",
+    "previous_application.csv:DAYS_DECISION": "Relative to current application when was the decision about previous application made",
+    "installments_payments.csv:DAYS_INSTALMENT": "When the installment of previous credit was supposed to be paid (relative to application date of current loan)",
+    "installments_payments.csv:DAYS_ENTRY_PAYMENT": "When was the installments of previous credit paid actually (relative to application date of current loan)"
+  }
+}
+wrote results\eda\summary.json
+peak RSS after the installment split check: 3428.9 MiB
+{
+  "n_rows": 13605401,
+  "n_instalments": 12862309,
+  "n_instalments_with_several_applicants": 0,
+  "share_instalments_multi_row": 0.05678544964205105,
+  "n_underpaid_rows": 1295493,
+  "share_false_underpaid_rows": 0.9976541748971242,
+  "n_single_row_flags_within_tolerance": 120,
+  "underpaid_share": {
+    "n_applicants": 339578,
+    "spearman": 0.09996162829631328,
+    "share_applicants_differ": 0.2571515233613485
+  },
+  "late_share": {
+    "n_applicants": 339578,
+    "spearman": 0.9991177964749833,
+    "share_applicants_differ": 0.029998998757281094
+  },
+  "n_underpaid_instalments": 2806,
+  "n_application_rows": 307511,
+  "n_applicants_underpaid_nonzero": 2372,
+  "share_applicants_underpaid_nonzero": 0.007713545206512937,
+  "n_instalments_due_varies": 89584,
+  "n_prev_number_pairs": 12861994,
+  "n_instalments_no_payment": 2891,
+  "n_applicants_no_payment": 1249,
+  "rule": {
+    "max_false_underpaid_share": 0.1,
+    "min_spearman": 0.9,
+    "inst_amount_rel_tol": 1e-06,
+    "inst_amount_abs_tol": 1.0,
+    "source": "D-004 (confirmed by Vishnu)"
+  },
+  "change_request_triggered": true,
+  "peak_rss_mb_so_far": 3428.9
+}
+wrote results\eda\installment_split_check.json

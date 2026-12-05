@@ -1,0 +1,65 @@
+{"config_id": 0, "max_depth": 4, "min_child_weight": 1, "colsample_bytree": 0.5, "best_iteration": 579, "val_auc": 0.7728421097467593, "fit_seconds": 35.25}
+{"config_id": 1, "max_depth": 4, "min_child_weight": 1, "colsample_bytree": 0.8, "best_iteration": 679, "val_auc": 0.7733176279782608, "fit_seconds": 37.72}
+{"config_id": 2, "max_depth": 4, "min_child_weight": 20, "colsample_bytree": 0.5, "best_iteration": 848, "val_auc": 0.7741745784711693, "fit_seconds": 45.08}
+{"config_id": 3, "max_depth": 4, "min_child_weight": 20, "colsample_bytree": 0.8, "best_iteration": 699, "val_auc": 0.7749014633588565, "fit_seconds": 41.49}
+{"config_id": 4, "max_depth": 6, "min_child_weight": 1, "colsample_bytree": 0.5, "best_iteration": 454, "val_auc": 0.7727213659795923, "fit_seconds": 31.35}
+{"config_id": 5, "max_depth": 6, "min_child_weight": 1, "colsample_bytree": 0.8, "best_iteration": 299, "val_auc": 0.7709398531704117, "fit_seconds": 24.45}
+{"config_id": 6, "max_depth": 6, "min_child_weight": 20, "colsample_bytree": 0.5, "best_iteration": 436, "val_auc": 0.7744874711583469, "fit_seconds": 26.88}
+{"config_id": 7, "max_depth": 6, "min_child_weight": 20, "colsample_bytree": 0.8, "best_iteration": 494, "val_auc": 0.7743780947140797, "fit_seconds": 30.56}
+{"config_id": 8, "max_depth": 8, "min_child_weight": 1, "colsample_bytree": 0.5, "best_iteration": 261, "val_auc": 0.7718425642623578, "fit_seconds": 25.14}
+{"config_id": 9, "max_depth": 8, "min_child_weight": 1, "colsample_bytree": 0.8, "best_iteration": 312, "val_auc": 0.7691279905590047, "fit_seconds": 29.89}
+{"config_id": 10, "max_depth": 8, "min_child_weight": 20, "colsample_bytree": 0.5, "best_iteration": 273, "val_auc": 0.7732896371330149, "fit_seconds": 23.19}
+{"config_id": 11, "max_depth": 8, "min_child_weight": 20, "colsample_bytree": 0.8, "best_iteration": 340, "val_auc": 0.7733588574800645, "fit_seconds": 27.44}
+{
+  "tag": "ref-v1-ea63276",
+  "created_at": "2026-12-05T05:21:59+00:00",
+  "git_sha": "ea6327628b0bbd3c5a28bd9053b277cccf7cfc6b",
+  "config_sha256": "f2d0d06a55dc20e5a724ddcb63fd6557d6a60afa5b89ea4a8819d065be4f4125",
+  "inputs": {
+    "features.parquet": "a5954b93c38400b7dcdeee3a82a5fccf543ace2d1c444c2527db9770b58b1f01",
+    "splits.parquet": "5819e672122f0516ed86a957c6d5b874594e3eedf43f8be24f321fce881810f4",
+    "feature_schema.json": "c7e1ae4bcaae8a5e670e62f1d8191615fdd249972d15aab208428e0ac8e0dfad"
+  },
+  "seed": 42,
+  "python": "3.12.10",
+  "xgboost_version": "3.3.0",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "params": {
+    "objective": "binary:logistic",
+    "eval_metric": "auc",
+    "tree_method": "hist",
+    "learning_rate": 0.05,
+    "max_depth": 4,
+    "min_child_weight": 20,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "reg_lambda": 1.0,
+    "num_boost_round": 3000,
+    "early_stopping_rounds": 100,
+    "nthread": -1
+  },
+  "best_config_id": 3,
+  "best_iteration": 699,
+  "val_auc": 0.7749014633588565,
+  "test_auc": 0.77772060693373,
+  "test_auc_ci": [
+    0.7701738821845476,
+    0.7856392579448671
+  ],
+  "ci_level": 0.95,
+  "n": {
+    "train": 215257,
+    "valid": 46127,
+    "test": 46127
+  },
+  "fit_seconds": 41.49,
+  "median_grid_fit_seconds": 30.225,
+  "projected_rashomon_hours": 0.46,
+  "peak_rss_mb": 1120.7,
+  "feature_schema_version": 2
+}
+
+real	6m31.305s
+user	0m0.015s
+sys	0m0.000s
+exit 0

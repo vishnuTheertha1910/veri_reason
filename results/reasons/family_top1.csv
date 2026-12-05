@@ -1,0 +1,14 @@
+family,sayable,n_top1,pct_top1
+repayment_history,True,486,5.267721656189031
+existing_debt,True,388,4.205506178192066
+recent_credit_applications,True,14,0.15174506828528073
+prior_refusals,True,158,1.7125514849338825
+loan_vs_income,True,1424,15.43464123130284
+income_level,True,1,0.010838933448948623
+employment_stability,True,600,6.503360069369174
+assets,True,0,0.0
+documents_verification,True,45,0.4877520052026881
+housing_residence,True,56,0.6069802731411229
+credit_bureau_score,False,5941,64.39410362020377
+other,False,113,1.2247994797311945
+none,,0,0.0

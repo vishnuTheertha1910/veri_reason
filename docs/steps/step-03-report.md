@@ -227,3 +227,9 @@ Commands for round 1:
 .venv/Scripts/python -m pytest -m "not data and not nli and not llm" -q                             -> 168 passed, 1 deselected in 19.14s
 ```
 Housekeeping: the reviewer reports a stray `/tmp_e.bak` at the Git-Bash root, created by the reviewer's own mutation attempt and holding a copy of `engine.py`. It is not from this builder and was not touched. Vishnu can delete it.
+
+## Real-data run (2026-12-05, Vishnu's PC)
+
+The orchestrator ran these; logs are in `results/runs/step03_reasons.log`.
+- `python -m verireason.reasons.engine --config configs/default.yaml`: 9,226 rejected test applicants; max additivity error 5.71e-06 against a tolerance of 1e-3; 5.5 s.
+- `python -m verireason.reasons.audit --unsayable --config configs/default.yaml`: top-1 reason is opaque for **65.6%**; an opaque family appears in the top 3 for **85.7%**; top-1 is `other` for 1.2%; 0 applicants have no positive family. The top-1 family counts are in `results/reasons/family_top1.csv`. The largest are credit_bureau_score 64.4%, loan_vs_income 15.4%, employment_stability 6.5% and repayment_history 5.3%.

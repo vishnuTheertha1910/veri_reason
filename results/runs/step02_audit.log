@@ -1,0 +1,162 @@
+== pytest -m data
+.                                                                        [100%]
+1 passed, 224 deselected in 2.15s
+== audit
+D:\veri_reason\.venv\Lib\site-packages\pandas\core\nanops.py:2043: ConstantInputWarning: An input array is constant; the correlation coefficient is not defined.
+  return spearmanr(a, b)[0]
+D:\veri_reason\.venv\Lib\site-packages\pandas\core\nanops.py:2043: ConstantInputWarning: An input array is constant; the correlation coefficient is not defined.
+  return spearmanr(a, b)[0]
+D:\veri_reason\.venv\Lib\site-packages\pandas\core\nanops.py:2043: ConstantInputWarning: An input array is constant; the correlation coefficient is not defined.
+  return spearmanr(a, b)[0]
+== flagged pairs (value >= assoc_flag) ==
+           feature                 family protected_attr    metric    value  flagged  rank dropped_classes
+ ORGANIZATION_TYPE   employment_stability     DAYS_BIRTH       eta 0.615154     True   1.0             NaN
+      EXT_SOURCE_1    credit_bureau_score     DAYS_BIRTH  spearman 0.600607     True   2.0             NaN
+  NAME_INCOME_TYPE           income_level     DAYS_BIRTH       eta 0.597433     True   3.0             NaN
+DAYS_EMPLOYED_ANOM   employment_stability     DAYS_BIRTH  spearman 0.597094     True   4.0             NaN
+    FLAG_EMP_PHONE documents_verification     DAYS_BIRTH  spearman 0.597094     True   4.0             NaN
+   OCCUPATION_TYPE   employment_stability    CODE_GENDER cramers_v 0.507977     True   1.0             XNA
+   OCCUPATION_TYPE   employment_stability     DAYS_BIRTH       eta 0.427607     True   6.0             NaN
+   FLAG_DOCUMENT_6 documents_verification     DAYS_BIRTH  spearman 0.390920     True   7.0             NaN
+      FLAG_OWN_CAR                 assets    CODE_GENDER cramers_v 0.346620     True   2.0             XNA
+ ORGANIZATION_TYPE   employment_stability    CODE_GENDER cramers_v 0.339389     True   3.0             XNA
+     DAYS_EMPLOYED   employment_stability     DAYS_BIRTH  spearman 0.308696     True   8.0             NaN
+== REGION_RATING_CLIENT* (DEC-14 = B) ==
+                    feature family     protected_attr   metric    value  flagged  rank dropped_classes
+       REGION_RATING_CLIENT  other       CNT_CHILDREN spearman 0.021354    False  38.0             NaN
+REGION_RATING_CLIENT_W_CITY  other       CNT_CHILDREN spearman 0.019562    False  44.0             NaN
+REGION_RATING_CLIENT_W_CITY  other    CNT_FAM_MEMBERS spearman 0.031619    False  35.0             NaN
+       REGION_RATING_CLIENT  other    CNT_FAM_MEMBERS spearman 0.030240    False  36.0             NaN
+       REGION_RATING_CLIENT  other        CODE_GENDER      eta 0.015997    False  89.0             XNA
+REGION_RATING_CLIENT_W_CITY  other        CODE_GENDER      eta 0.013620    False  94.0             XNA
+       REGION_RATING_CLIENT  other         DAYS_BIRTH spearman 0.008858    False  81.0             NaN
+REGION_RATING_CLIENT_W_CITY  other         DAYS_BIRTH spearman 0.006030    False  95.0             NaN
+REGION_RATING_CLIENT_W_CITY  other NAME_FAMILY_STATUS      eta 0.032890    False  59.0             NaN
+       REGION_RATING_CLIENT  other NAME_FAMILY_STATUS      eta 0.028564    False  73.0             NaN
+== summary by family ==
+                    family  n_features  n_flagged_pairs                                                      flagged_features  max_value                max_feature max_protected_attr max_metric
+      employment_stability           4                6 DAYS_EMPLOYED, DAYS_EMPLOYED_ANOM, OCCUPATION_TYPE, ORGANIZATION_TYPE   0.615154          ORGANIZATION_TYPE         DAYS_BIRTH        eta
+       credit_bureau_score           3                1                                                          EXT_SOURCE_1   0.600607               EXT_SOURCE_1         DAYS_BIRTH   spearman
+              income_level           2                1                                                      NAME_INCOME_TYPE   0.597433           NAME_INCOME_TYPE         DAYS_BIRTH        eta
+    documents_verification          28                2                                       FLAG_DOCUMENT_6, FLAG_EMP_PHONE   0.597094             FLAG_EMP_PHONE         DAYS_BIRTH   spearman
+                    assets           3                1                                                          FLAG_OWN_CAR   0.346620               FLAG_OWN_CAR        CODE_GENDER  cramers_v
+         housing_residence          56                0                                                                   NaN   0.295041          DAYS_REGISTRATION         DAYS_BIRTH   spearman
+                     other           9                0                                                                   NaN   0.208827        NAME_EDUCATION_TYPE         DAYS_BIRTH        eta
+            loan_vs_income           7                0                                                                   NaN   0.163763                AMT_ANNUITY NAME_FAMILY_STATUS        eta
+         repayment_history           5                0                                                                   NaN   0.117738                 INST_COUNT         DAYS_BIRTH   spearman
+             existing_debt           4                0                                                                   NaN   0.098960               BUREAU_COUNT NAME_FAMILY_STATUS        eta
+            prior_refusals           3                0                                                                   NaN   0.062369                 PREV_COUNT         DAYS_BIRTH   spearman
+recent_credit_applications           8                0                                                                   NaN   0.061628 AMT_REQ_CREDIT_BUREAU_YEAR         DAYS_BIRTH   spearman
+== recoverability.json ==
+{
+  "taxonomy_version": "tax-1.0",
+  "taxonomy_sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6",
+  "git_sha": "000a5535ba31378d8bd8413f7badabd23ab2a8aa",
+  "min_class_rows": 50,
+  "config_sha256": "f2d0d06a55dc20e5a724ddcb63fd6557d6a60afa5b89ea4a8819d065be4f4125",
+  "n_rows_sample": 50000,
+  "n_features": 132,
+  "assoc_flag": 0.3,
+  "n_pairs": 660,
+  "n_flagged_pairs": 11,
+  "by_attribute": {
+    "CODE_GENDER": {
+      "task": "binary",
+      "metric": "auc",
+      "value": 0.8855230126714981,
+      "value_ci": [
+        0.8794525911291649,
+        0.8912644111530682
+      ],
+      "n_train": 37499,
+      "n_valid": 12500,
+      "n_dropped_rows": 1,
+      "dropped_classes": [
+        "XNA"
+      ],
+      "class_prevalence": {
+        "F": 0.6592,
+        "M": 0.3408
+      },
+      "majority_share": 0.6592
+    },
+    "DAYS_BIRTH": {
+      "task": "regression",
+      "metric": "r2",
+      "value": 0.6720701254933595,
+      "value_ci": [
+        0.6615465116109216,
+        0.6814711311248641
+      ],
+      "n_train": 37500,
+      "n_valid": 12500,
+      "n_dropped_rows": 0,
+      "dropped_classes": [],
+      "baseline_r2": -3.8143232982568165e-05
+    },
+    "NAME_FAMILY_STATUS": {
+      "task": "multiclass",
+      "metric": "auc_ovr_macro",
+      "value": 0.7055120727658875,
+      "value_ci": [
+        0.696984309657926,
+        0.7121255380170534
+      ],
+      "n_train": 37500,
+      "n_valid": 12500,
+      "n_dropped_rows": 0,
+      "dropped_classes": [],
+      "class_prevalence": {
+        "Civil marriage": 0.09584,
+        "Married": 0.63984,
+        "Separated": 0.06432,
+        "Single / not married": 0.14672,
+        "Widow": 0.05328
+      },
+      "majority_share": 0.63984,
+      "per_class_auc": {
+        "Civil marriage": 0.642695170591935,
+        "Married": 0.7089633359028341,
+        "Separated": 0.6367218605161606,
+        "Single / not married": 0.7058078381125648,
+        "Widow": 0.8333721587059428
+      }
+    },
+    "CNT_CHILDREN": {
+      "task": "regression",
+      "metric": "r2",
+      "value": 0.12568372653956716,
+      "value_ci": [
+        0.11447548161935246,
+        0.13635736657614786
+      ],
+      "n_train": 37500,
+      "n_valid": 12500,
+      "n_dropped_rows": 0,
+      "dropped_classes": [],
+      "baseline_r2": -3.6621566450456555e-06
+    },
+    "CNT_FAM_MEMBERS": {
+      "task": "regression",
+      "metric": "r2",
+      "value": 0.14467483406832993,
+      "value_ci": [
+        0.13200565171139955,
+        0.15537658701565243
+      ],
+      "n_train": 37500,
+      "n_valid": 12500,
+      "n_dropped_rows": 0,
+      "dropped_classes": [],
+      "baseline_r2": -7.744793855124499e-06
+    }
+  },
+  "runtime_seconds": 17.8,
+  "peak_rss_mb": 757.2
+}
+wrote results\audit
+
+real	0m20.278s
+user	0m0.015s
+sys	0m0.015s
+exit 0

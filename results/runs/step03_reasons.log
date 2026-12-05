@@ -1,0 +1,66 @@
+== engine
+{
+  "tag": "reasons-v1-000a553",
+  "n_test": 46127,
+  "n_rejected": 9226,
+  "threshold": 0.11830697953701019,
+  "max_additivity_error": 5.705282092094421e-06,
+  "additivity_tol": 0.001,
+  "n_generic_only": 0,
+  "n_with_k_reasons": {
+    "1": 0,
+    "2": 4,
+    "3": 9222
+  },
+  "gated": false,
+  "rashomon_set_version": "none",
+  "n_reasons_by_level": {
+    "specific": 27674,
+    "coarse": 0,
+    "generic": 0
+  },
+  "model_version": "ref-v1-ea63276",
+  "taxonomy_version": "tax-1.0",
+  "runtime_seconds": 2.6,
+  "peak_rss_mb": 986.5
+}
+
+real	0m5.490s
+user	0m0.000s
+sys	0m0.030s
+exit 0
+== unsayable
+{
+  "reasons_tag": "reasons-v1-000a553",
+  "taxonomy_version": "tax-1.0",
+  "taxonomy_sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6",
+  "n_rejected": 9226,
+  "top_k": 3,
+  "opaque_families": [
+    "credit_bureau_score",
+    "other"
+  ],
+  "pct_top1_opaque": 65.61890309993497,
+  "pct_any_top3_opaque": 85.68176891393887,
+  "pct_top1_other": 1.2247994797311943,
+  "n_no_positive": 0
+}
+                    family sayable  n_top1  pct_top1
+         repayment_history    True     486  5.267722
+             existing_debt    True     388  4.205506
+recent_credit_applications    True      14  0.151745
+            prior_refusals    True     158  1.712551
+            loan_vs_income    True    1424 15.434641
+              income_level    True       1  0.010839
+      employment_stability    True     600  6.503360
+                    assets    True       0  0.000000
+    documents_verification    True      45  0.487752
+         housing_residence    True      56  0.606980
+       credit_bureau_score   False    5941 64.394104
+                     other   False     113  1.224799
+                      none     NaN       0  0.000000
+
+real	0m2.343s
+user	0m0.000s
+sys	0m0.015s
+exit 0

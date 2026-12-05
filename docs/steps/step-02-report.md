@@ -376,3 +376,10 @@ All checks passed!
 String-escape check: `grep -nF '\n'` finds only the 2 intact literals (`audit.py:388`, `test_taxonomy.py:392`). `grep -nF '\b'` finds only the 2 word-boundary regexes, both inside raw `rf"..."` strings (`taxonomy.py:124`, `test_taxonomy.py:229`).
 
 Housekeeping: a stray no-op `sed ... /dev/null` ran in one of my commands. It failed ("not a regular file") and touched no file.
+
+## Real-data run (2026-12-05, Vishnu's PC)
+
+The orchestrator ran these; logs are in `results/runs/step02_audit.log`.
+- `pytest -m data -q`: 1 passed. The taxonomy covers the real application_train header.
+- `python -m verireason.reasons.audit --config configs/default.yaml`: 660 pairs scored, 11 flagged at ≥ 0.3, in 20.3 s. The top flagged features are ORGANIZATION_TYPE 0.615, EXT_SOURCE_1 0.601, NAME_INCOME_TYPE 0.597, DAYS_EMPLOYED_ANOM 0.597, FLAG_EMP_PHONE 0.597, OCCUPATION_TYPE 0.508. Full table: `results/audit/proxy_audit.csv`; recoverability: `results/audit/recoverability.json`.
+- Vishnu's taxonomy sign-off (a)(b)(c) is still pending.

@@ -1,0 +1,15 @@
+{
+  "reasons_tag": "reasons-v1-000a553",
+  "taxonomy_version": "tax-1.0",
+  "taxonomy_sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6",
+  "n_rejected": 9226,
+  "top_k": 3,
+  "opaque_families": [
+    "credit_bureau_score",
+    "other"
+  ],
+  "pct_top1_opaque": 65.61890309993497,
+  "pct_any_top3_opaque": 85.68176891393887,
+  "pct_top1_other": 1.2247994797311943,
+  "n_no_positive": 0
+}

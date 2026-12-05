@@ -1,6 +1,6 @@
 # VeriReason: build plan
 
-Version: **v0.4.1** · Date: 2026-12-02 · Companion to `ARCHITECTURE.md` v0.4.1 and `DATA_PLAN.md` v0.4.
+Version: **v1.1** · Date: 2026-12-05 · Companion to `ARCHITECTURE.md` v1.1 and `DATA_PLAN.md` v1.1 (CR-01 / D-005 split Task 1.4 into 1.4a and 1.4b; about +4.5 h builder time, an estimate, taken from the buffer).
 
 **Changes in v0.4.1** (round-4 MINORs, wording only):
 - the Step 7 and Step 8 headers, the Step 7 goal bullet and the teacher bullet [R4-01];
@@ -365,18 +365,63 @@ Size: S
 
 **Checkpoint 1-A** (after 1.3).
 
-#### Task 1.4: History aggregates (DEC-02)
-Description: in `features.py`, write `aggregate_bureau`, `aggregate_previous`, `aggregate_installments` and `build_feature_table(cfg)`. The last one writes `features.parquet` and `feature_schema.json`, including the category lists. Check the DAYS_* semantics against the column descriptions.
+Task 1.4 was split into 1.4a and 1.4b by CR-01 (D-005, architecture v1.1). The original Task 1.4 code (bureau and previous aggregates, `build_feature_table`, the DAYS_* check) is already built and approved; 1.4a and 1.4b change only the installment aggregates and the EDA check.
+
+#### Task 1.4a: History aggregates per instalment (CR-01)
+Description: in `features.py`:
+- add `INSTALMENT_KEY = ["SK_ID_PREV", "NUM_INSTALMENT_NUMBER", "DAYS_INSTALMENT"]`;
+- add `instalment_level(inst: pd.DataFrame, rel_tol: float, abs_tol: float) -> pd.DataFrame`, moved from `eda.py` and trimmed to ARCHITECTURE §4.2 installment rules 3–6;
+- change the signature to `aggregate_installments(inst: pd.DataFrame, rel_tol: float, abs_tol: float) -> pd.DataFrame` (rule 7);
+- add `SK_ID_PREV` and `NUM_INSTALMENT_NUMBER` to `INSTALLMENT_INPUTS`;
+- `build_feature_table` passes `features.inst_amount_rel_tol` and `features.inst_amount_abs_tol`.
+
+In `configs/default.yaml`:
+- add the two tolerances (1.0e-6 and 1.0);
+- remove `eda.split_check.amount_rel_tol`;
+- set `features.schema_version: 2`;
+- rewrite the false "far below one cent" comment as given in CR-01 §4.1.
+
+In `load.py`, edit only the comment at lines 49–50. In the fixture, add the 100002 split instalment from CR-01 §5.1.
 
 Acceptance criteria:
-- Each of the 14 aggregates matches a hand-computed value on a 3-applicant mini table (test).
-- The output row count equals the application row count.
-- Peak RSS is logged for the installments step.
+- Each of the 14 aggregates matches a hand-computed value on the mini tables, **including a split-payment instalment**. 100002 expects INST_COUNT 2, INST_LATE_SHARE 0.5, INST_UNDERPAID_SHARE 0.0, INST_MAX_DAYS_LATE 50.0.
+- Tests pin each case: float32 split (with `abs_tol=0`), the 1-unit floor (short by 0.5 gives 0; short by 1.5 gives 1), zero due, no payment (counted, but left out of the shares), and the last part deciding "late". INST_MAX_DAYS_LATE equals the per-row formula on the fixture.
+- Mutation checks: reverting to the per-row rule fails `test_split_payment_counts_once`, and dropping `abs_tol` fails `test_shortfall_within_one_unit_is_not_underpaid`.
 
-Verification: [local] `pytest tests/test_aggregates.py -q`; [Colab] `python -m verireason.data.features --config configs/default.yaml`
+Verification: [local] `pytest tests/test_aggregates.py -q`; `pytest -q`; `ruff check .`
 Dependencies: 1.3
-Files likely touched: `verireason/data/features.py`, `tests/test_aggregates.py`, `tests/fixtures/mini_side_tables.py`
-Size: M
+Files likely touched: `verireason/data/features.py`, `tests/test_aggregates.py`, `tests/fixtures/mini_side_tables.py`, `configs/default.yaml`, `verireason/data/load.py` (comment only)
+Size: S
+
+#### Task 1.4b: EDA check on the new definition (CR-01)
+Description: in `eda.py`:
+- import `INSTALMENT_KEY` and `instalment_level` from `features`, so the per-instalment definition is never redefined;
+- keep the old per-row formula only as the diagnostic `row_level_shares`, so the CR-01 evidence stays reproducible, and keep the D-004 fields;
+- add these fields to `installment_split_check.json`: `n_underpaid_instalments`, `share_applicants_underpaid_nonzero`, `n_instalments_due_varies`, `n_prev_number_pairs`, `n_instalments_no_payment`, `n_applicants_no_payment`.
+
+Then run the real feature build.
+
+Acceptance criteria:
+- `tests/test_eda.py` asserts the new fields on `SPLIT_ROWS` (hand values, including one no-payment instalment).
+- The real EDA run reproduces the CR-01 §1 numbers (12,862,309 instalments; 0.9975 false share; underpaid Spearman 0.102; late Spearman 0.9991).
+- The real run matches the reviewer-measured counts exactly:
+
+  | field | expected |
+  |---|---|
+  | `n_underpaid_instalments` | **2,806** |
+  | applicants with a non-zero share, among the 307,511 application rows | **2,372 (0.77%)** |
+  | `n_instalments_due_varies` | **89,584** |
+  | `n_prev_number_pairs` | **12,861,994** |
+  | `n_instalments_no_payment` | **2,891** |
+  | `n_applicants_no_payment` | **1,249** |
+
+  Any mismatch goes back to the reviewer before Task 1.5.
+- `python -m verireason.data.features` prints the "peak RSS after the installments aggregates" line. The estimate is ≤ about 3.5 GiB; the target is ≤ 6 GB.
+
+Verification: [local] `pytest tests/test_eda.py -q`; [local or Colab] `python -m verireason.data.eda --config configs/default.yaml`, then `python -m verireason.data.features --config configs/default.yaml`
+Dependencies: 1.4a
+Files likely touched: `verireason/data/eda.py`, `tests/test_eda.py`
+Size: XS
 
 #### Task 1.5: Stratified split
 Description: write `make_splits(df, cfg) -> pd.DataFrame`. It saves `splits.parquet` and `test_features.parquet`.
@@ -387,7 +432,7 @@ Acceptance criteria:
 - The split is identical across runs.
 
 Verification: [local] `pytest tests/test_split.py -q`
-Dependencies: 1.4
+Dependencies: 1.4b
 Files likely touched: `verireason/data/features.py`, `tests/test_split.py`
 Size: XS
 
@@ -431,7 +476,7 @@ Size: S
 ### Step 2: Reason taxonomy and lawful-reason audit (Week 2, est. 15.5 h)
 **Goal:** a validated taxonomy in which no family label misdescribes its members, and a proxy audit that covers every type combination.
 
-**Depends on:** 1.4 and 1.5; DEC-04 = A and DEC-14 = B (both decided 2026-12-02).
+**Depends on:** 1.4a, 1.4b and 1.5; DEC-04 = A and DEC-14 = B (both decided 2026-12-02).
 
 The unsayable audit moves to Step 3 (Task 3.4), because it needs SHAP.
 
@@ -459,7 +504,7 @@ Acceptance criteria:
 - Bad YAML raises `TaxonomyError` (test).
 
 Verification: [local] `pytest tests/test_taxonomy.py -q`
-Dependencies: 1.4
+Dependencies: 1.4a
 Files likely touched: `configs/taxonomy.yaml`, `verireason/reasons/taxonomy.py`, `tests/test_taxonomy.py`
 Size: M
 

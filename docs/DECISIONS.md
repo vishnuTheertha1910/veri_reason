@@ -47,6 +47,22 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-005: CR-01, installment aggregates computed per instalment (2026-12-05, approved by Vishnu)
+
+**Trigger.** D-004's rule fired on the real-data EDA run. 99.75% of per-row "underpaid" flags were false, and the Spearman correlation of the underpaid share was 0.102.
+
+**Choice.** Option A in `docs/architecture/CR-01-installment-aggregates.md` (revision 2; review rounds 1–2, APPROVED).
+- Payment rows are first grouped into instalments by (SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT).
+- All 4 INST_* features are then computed per applicant.
+- An instalment is late if its last payment date is after the due date.
+- An instalment is underpaid if `paid < due − max(due × 1e-6, 1.0)`. The 1.0 is a floor of 1 currency unit.
+- Instalments with no recorded payment count as unknown and are excluded from both shares. This is a known limitation: 2,891 such instalments, which Vishnu chose as option A.
+- INST_COUNT now counts instalments. `schema_version` goes from 1 to 2.
+
+**Effect.** The architecture goes to **v1.1**. The 14 aggregates, the 13 families and the letter wording are unchanged. The expected real-run count is 2,806 underpaid instalments.
+
+---
+
 ## D-004: Split-payment change-request trigger (2026-12-04, Step 1 review R1-02, confirmed by Vishnu)
 
 Step 1's real EDA run measures the per-row and per-instalment versions of INST_UNDERPAID_SHARE and INST_LATE_SHARE. A change request to ARCHITECTURE §4.2 is raised if either condition holds:

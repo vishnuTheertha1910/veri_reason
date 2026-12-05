@@ -1,6 +1,6 @@
 # VeriReason: architecture
 
-Version: **v0.4.1 (v0.4 approved in round 4; MINOR wording fixes applied; not yet frozen)** · Date: 2026-12-02 · Author: architect agent
+Version: **v1.1 (frozen; v1.0 = v0.4.1 frozen 2026-12-03, plus CR-01 / D-005)** · Date: 2026-12-05 · Author: architect agent
 Companion files: `docs/architecture/DATA_PLAN.md`, `docs/architecture/BUILD_PLAN.md`
 Source of truth: `docs/PROJECT_BRIEF.md`. Decisions already made: `docs/DECISIONS.md` (D-001).
 
@@ -615,10 +615,54 @@ Details are in `DATA_PLAN.md` §3. In summary:
 | previous_application | PREV_REFUSED_COUNT | NAME_CONTRACT_STATUS == "Refused" | prior_refusals |
 | previous_application | PREV_REFUSED_SHARE | refused / count | prior_refusals |
 | previous_application | PREV_RECENT_COUNT | DAYS_DECISION > −365 | recent_credit_applications |
-| installments_payments | INST_COUNT | rows per applicant | repayment_history |
-| installments_payments | INST_LATE_SHARE | mean(DAYS_ENTRY_PAYMENT > DAYS_INSTALMENT) | repayment_history |
-| installments_payments | INST_MAX_DAYS_LATE | max(DAYS_ENTRY_PAYMENT − DAYS_INSTALMENT, 0) | repayment_history |
-| installments_payments | INST_UNDERPAID_SHARE | mean(AMT_PAYMENT < AMT_INSTALMENT) | repayment_history |
+| installments_payments | INST_COUNT | number of instalments per applicant (instalment = rows with the same SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT) | repayment_history |
+| installments_payments | INST_LATE_SHARE | mean over instalments with a known payment date of (last payment day > due day), where last payment day = max DAYS_ENTRY_PAYMENT in the instalment | repayment_history |
+| installments_payments | INST_MAX_DAYS_LATE | max over instalments of max(last payment day − DAYS_INSTALMENT, 0) | repayment_history |
+| installments_payments | INST_UNDERPAID_SHARE | mean over instalments with a known payment amount of (sum AMT_PAYMENT < max AMT_INSTALMENT − max(max AMT_INSTALMENT × `inst_amount_rel_tol`, `inst_amount_abs_tol`)) | repayment_history |
+
+> **Why per instalment (CR-01, D-005).**
+> - The table has one row per payment, and 5.68% of instalments are paid in several rows. Judged per row, 99.75% of "underpaid" flags were false (Step 1 EDA). Each instalment is therefore judged once, on its total and on its last payment.
+> - **Key.** The key includes DAYS_INSTALMENT so that every instalment has exactly one due day, which "late" needs. The 3-part key gives 12,862,309 instalments. The 2-part key (SK_ID_PREV, NUM_INSTALMENT_NUMBER) gives 12,861,994. Only 303 of the 2-part pairs carry more than one due day; together they hold 618 instalments under the 3-part key.
+> - **NUM_INSTALMENT_VERSION is not used.** 0.70% of instalments (89,584) mix rows with different AMT_INSTALMENT. They are classified identically whether due is the max or the min (measured under the relative-only rule: 2,934 underpaid either way, 0 of them among the 89,584).
+> - **Tolerance.** An instalment counts as underpaid only if it is short by more than max(1e-6 × amount due, 1 currency unit).
+>   - The relative part absorbs float32 rounding when split parts are added back together. On the largest instalment (3,771,488 units) it allows at most about 3.8 units, while float32 spacing at that size is 0.25.
+>   - The 1-unit floor stops rounding-sized shortfalls in the source data from being called underpayment. It removes exactly 128 flags (all short by less than 1 unit) and adds none, leaving 2,806 underpaid instalments.
+>   - On the real data the 1-unit floor decides every case (0 underpaid instalments have due > 1,000,000, the only range where the relative part exceeds 1 unit). The relative part is kept as a guard for float32 rounding on very large amounts and is tested on its own.
+>   - The dataset's currency is not documented.
+> - **Sparsity.** Under this rule, 2,372 of the 307,511 application rows (0.77%) have a non-zero INST_UNDERPAID_SHARE. It is a rare signal and must not be presented as a major driver of decisions.
+> - Counts other than the Step 1 EDA figures were measured by the reviewer (`docs/reviews/CR-01-round-1.md`, `CR-01-round-2.md`); Task 1.4b reproduces them.
+
+**Installment rules, applied in this order** (in `features.instalment_level`, then `features.aggregate_installments`):
+1. **Columns read:** `SK_ID_CURR, SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT, DAYS_ENTRY_PAYMENT, AMT_INSTALMENT, AMT_PAYMENT`. These are already in the interim Parquet (`load.TABLES`), so the CSV is not re-read.
+2. **Group** by `INSTALMENT_KEY = [SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT]` with `sort=False, dropna=False`.
+   - `dropna=False` is a guard only: 0 NaN were measured in DAYS_INSTALMENT. If a NaN ever appears, the row still forms an instalment instead of silently vanishing.
+   - SK_ID_CURR is carried with `first()`; 0 instalments are shared by several applicants (EDA).
+3. **Per instalment:**
+   - `due` = max AMT_INSTALMENT (NaN skipped);
+   - `paid` = sum AMT_PAYMENT (NaN skipped);
+   - `n_paid` = count of non-NaN AMT_PAYMENT;
+   - `last_entry` = max DAYS_ENTRY_PAYMENT (NaN skipped).
+4. **underpaid** = 1.0 if `paid < due − max(due × rel_tol, abs_tol)`, else 0.0. Here `rel_tol` = `features.inst_amount_rel_tol` = 1e-6 and `abs_tol` = `features.inst_amount_abs_tol` = 1.0. The inequality is strict, so a shortfall of exactly 1 unit is not underpaid.
+   - It is **NaN** if `n_paid == 0` or if `due` is NaN. An instalment with no recorded payment is **unknown**, not underpaid (D-005); see the known limitation below.
+   - **Zero due:** with any known payment, the instalment is not underpaid (0.0), because `paid ≥ 0 > 0 − 1`. Measured: 264 zero-due instalments, 0 flagged.
+5. **late** = 1.0 if `last_entry > DAYS_INSTALMENT`, else 0.0.
+   - It is NaN if `last_entry` is NaN (no payment date) or the due day is NaN.
+   - A part paid on time does not cancel a later part: the last part decides.
+6. **days_late** = max(`last_entry − DAYS_INSTALMENT`, 0). It is NaN under the same conditions as `late`.
+7. **Per applicant** (group by SK_ID_CURR):
+   - INST_COUNT = number of instalments, including those with no recorded payment;
+   - INST_LATE_SHARE = mean of `late` (NaN skipped);
+   - INST_UNDERPAID_SHARE = mean of `underpaid` (NaN skipped);
+   - INST_MAX_DAYS_LATE = max of `days_late` (NaN skipped);
+   - a share is NaN when it is unknown for every instalment of the applicant;
+   - all outputs are float32.
+8. **No history:** an applicant with no installment rows gets INST_COUNT = 0 and NaN for the other three (the `fillna(0)` on `*_COUNT` in `build_feature_table`).
+
+INST_MAX_DAYS_LATE is numerically the same as under the v1.0 per-row formula: the due day is constant within the key, and clipping at 0 commutes with taking a maximum. A test asserts the equality.
+
+**Known limitation (D-005).** Instalments with no recorded payment (2,891; 1,249 applicants, 760 with no other underpaid instalment under the 1-unit floor) are treated as unknown, not as missed. The repayment features therefore do not capture never-paid instalments. The counts are reported by the EDA check.
+
+**Config.** `features.inst_amount_rel_tol: 1.0e-6`, `features.inst_amount_abs_tol: 1.0`, `features.schema_version: 2` (the meaning changed in v1.1; names and dtypes did not).
 
 Each aggregate is chosen because it maps to a **sayable** family and has a plain-language meaning. That is the reason DEC-02 exists: without these aggregates, "repayment history" has almost no features (brief Step 1).
 
@@ -1154,7 +1198,7 @@ CREATE TRIGGER IF NOT EXISTS letters_no_delete BEFORE DELETE ON letters
 ## 11. Risks and mitigations
 | # | risk | likelihood | impact | mitigation |
 |---|---|---|---|---|
-| R1 | Colab RAM (~12 GB per third-party guides; Google does not publish limits, [FAQ](https://research.google.com/colaboratory/faq.html)) overflows during installments aggregation or SHAP | M | H | usecols plus float32/int32; aggregate installments in one groupby over 5 columns (about 270 MB of raw arrays by arithmetic); peak RSS logged in Task 1.1 and checked **in week 1**; fallback is Kaggle notebooks (RAM reported as about 29 GB in a 2025 summary, UNVERIFIED) |
+| R1 | Colab RAM (~12 GB per third-party guides; Google does not publish limits, [FAQ](https://research.google.com/colaboratory/faq.html)) overflows during installments aggregation or SHAP | M | H | usecols plus float32/int32; instalment groupby then applicant groupby over 7 columns (≈ 381 MB raw arrays, arithmetic); EDA peak 2,849.5 MiB measured; peak RSS logged in Task 1.1 and checked **in week 1**; fallback is Kaggle notebooks (RAM reported as about 29 GB in a 2025 summary, UNVERIFIED) |
 | R2 | Colab disconnects or time limits interrupt 40-model training | H | M | resumable training (one file per model, saved to Drive); runtime measured early (Task 1.6) |
 | R3 | Free LLM API rate limits: Gemini free-tier quotas changed in 2025–26, and community posts report Flash free tiers as low as about 20 RPD ([forum](https://discuss.ai.google.dev/t/gemini-3-8-flash-free-tier-20-rpd-is-too-limited-for-practical-evaluation/180609), [forum](https://discuss.ai.google.dev/t/do-they-really-think-we-wouldnt-notice-a-92-free-tier-quota/111262); UNVERIFIED); the official page points to per-project limits in AI Studio | H | H | **LLM call budget table** (BUILD_PLAN §2.1); quota measured on day 1 (Task 0.5) with a **decision rule** that triggers DEC-15 if the budget does not fit in 10 days; throttle, backoff and resumable cache; the replay never uses the API; test injections are templates (no calls); 5.5 may close at the 300 floor with background continuation (DEC-12). **v0.4: both writers are now quota-bound (DEC-08 = B).** Groq's free-plan limits are not published (only Developer-plan base limits are, [Groq](https://console.groq.com/docs/rate-limits); UNVERIFIED), and tokens per day may bind before requests. DEC-15 is reframed around both providers |
 | R15 | Groq model churn: preview models "may be discontinued at short notice" and the free-plan terms are unpublished | M | M | use a **production** model only (DEC-15 rule); record the exact ID in Task 0.5; cache every letter (resumable); the writer is a config change, so switching to another production Groq model is cheap, but `PROMPT_VERSION`/writer ID changes are logged and the letters are not mixed across models |
@@ -1383,6 +1427,8 @@ This version contains no review findings. It applies Vishnu's answers recorded i
 ## 14. Changelog
 | version | date | change |
 |---|---|---|
+| v1.1 | 2026-12-05 | CR-01 (`docs/architecture/CR-01-installment-aggregates.md`), approved as D-005: the 4 INST_* aggregates are computed per instalment (key SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT) instead of per payment row, with a shortfall tolerance of max(1e-6 × due, 1 currency unit); no-payment instalments are unknown (known limitation); `features.schema_version` 2. Edited §4.2 and the §11 R1 mitigation. No change to the taxonomy, families or letter wording. |
+| v1.0 | 2026-12-03 | Frozen by Vishnu (content = v0.4.1). |
 | v0.4.1 | 2026-12-02 | Round-4 MINOR fixes (wording only): R4-01 stale Step 7/8 text; R4-02 "only independent check" caveat plus the natural-subset recall (n, Wilson CI) in `verifier_vs_humans.json`; R4-03 Groq TPD read from the console, and DEC-15 B ≈ 38/33 RPD. |
 | v0.4 (note) | 2026-12-02 | DEC-14 = B applied (it had been omitted from the decision log): `REGION_RATING_CLIENT*` go in `other` (unsayable), with their association reported in the proxy audit; DEC-11 and DEC-15 remain open. |
 | v0.4 | 2026-12-02 | Applied Vishnu's DECISIONS (01–06, 08–10, 12, 13, 16). Groq replaces the Ollama/Colab writer; the service is rules-only, with MiniCheck offline; injections are templates only (disjoint dev/test sets) with circularity caveats; Python 3.12 pin; DEC-15 reframed for two quota-bound writers; new risk R15 (Groq model churn and unpublished free limits); hours ≈ 211 h, buffer ≈ 34 h under DEC-16 A. |

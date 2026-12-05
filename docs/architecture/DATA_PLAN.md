@@ -1,6 +1,6 @@
 # VeriReason: data plan
 
-Version: **v0.4** · Date: 2026-12-02 · Companion to `ARCHITECTURE.md` v0.4.
+Version: **v1.1** · Date: 2026-12-05 · Companion to `ARCHITECTURE.md` v1.1 (CR-01 / D-005 changed §3.2 and §4.2).
 Changes in v0.4 (DECISIONS applied):
 - DEC-02 and DEC-04 are decided as planned.
 - DEC-08 = B: the writers are `gemini` and `groq`.
@@ -124,9 +124,18 @@ Notes:
 |---|---|---|
 | bureau | `SK_ID_CURR, CREDIT_ACTIVE, DAYS_CREDIT, CREDIT_DAY_OVERDUE, AMT_CREDIT_SUM, AMT_CREDIT_SUM_DEBT, AMT_CREDIT_SUM_OVERDUE` | BUREAU_COUNT, BUREAU_ACTIVE_COUNT, BUREAU_RECENT_COUNT, BUREAU_MAX_OVERDUE_DAYS, BUREAU_OVERDUE_SUM, BUREAU_DEBT_CREDIT_RATIO |
 | previous_application | `SK_ID_CURR, NAME_CONTRACT_STATUS, DAYS_DECISION` | PREV_COUNT, PREV_REFUSED_COUNT, PREV_REFUSED_SHARE, PREV_RECENT_COUNT |
-| installments_payments | `SK_ID_CURR, DAYS_INSTALMENT, DAYS_ENTRY_PAYMENT, AMT_INSTALMENT, AMT_PAYMENT` | INST_COUNT, INST_LATE_SHARE, INST_MAX_DAYS_LATE, INST_UNDERPAID_SHARE |
+| installments_payments | `SK_ID_CURR, SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT, DAYS_ENTRY_PAYMENT, AMT_INSTALMENT, AMT_PAYMENT` | INST_COUNT, INST_LATE_SHARE, INST_MAX_DAYS_LATE, INST_UNDERPAID_SHARE, all **per instalment** (CR-01) |
 
 - Definitions are in ARCHITECTURE §4.2.
+- Installment rows are first grouped into instalments by (SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT), then aggregated per applicant (ARCHITECTURE §4.2, CR-01, D-005).
+- **Missing values.** A payment row with no amount or no date is skipped in the sums and maxima. An instalment with no known payment amount (or date) counts in INST_COUNT but is left out of the underpaid (or late) share. With zero due, the instalment is "not underpaid" when any payment is known.
+- **Known limitation (CR-01 R1-01, D-005; reviewer-measured).**
+  - 2,891 instalments have no recorded payment at all, against 2,806 underpaid ones under the 1-unit floor.
+  - They fall on 1,249 applicants, 760 of whom have no other underpaid instalment under the 1-unit floor.
+  - They are spread across the history, not bunched at the application date: due-day quantiles are −1765 / −492 / −9 at 10% / 50% / 90%, and 44% are the credit's last instalment.
+  - Whether they are missed payments or data artefacts is UNVERIFIED; the column descriptions do not say.
+  - They are treated as unknown. As a result, an applicant who never paid an instalment can show a *lower* underpaid or late share than one who paid slightly short.
+  - Revisit this only through a new CR.
 - An applicant with no rows in a table gets NaN for its aggregates, except the COUNT columns, which get 0 so that "no history" is distinguishable from "missing".
 - Whether DAYS_* in the side tables are relative to the current application date, as is commonly assumed in community work, is UNVERIFIED. It is checked against `HomeCredit_columns_description.csv` in Task 1.4.
 
@@ -154,7 +163,7 @@ Colab does not publish its RAM ([FAQ](https://research.google.com/colaboratory/f
 | frame | rows × cols kept | bytes (arithmetic) |
 |---|---|---|
 | application (float32 ≈ 4 B/cell) | 307,511 × ~120 | ≈ 148 MB |
-| installments (5 cols × 4 B) | 13,605,401 × 5 | ≈ 272 MB |
+| installments (7 cols × 4 B) | 13,605,401 × 7 | ≈ 381 MB |
 | bureau (7 cols, ≤ 4 B) | 1,716,428 × 7 | ≈ 48 MB |
 | previous_application (3 cols) | 1,670,214 × 3 | ≈ 20 MB |
 | family SHAP, all models | 40 × 9.2k × 12 × 4 B | ≈ 18 MB |

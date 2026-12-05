@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from verireason.config import load_config
-from verireason.data.features import INSTALLMENT_INPUTS, aggregate_installments
+from verireason.data.features import INSTALMENT_KEY, aggregate_installments, instalment_level
 from verireason.data.load import load_table, peak_rss_mb
 
 # Side-table DAYS_* columns the aggregates use: table -> columns.
@@ -82,42 +82,46 @@ def days_descriptions(cfg: dict[str, Any]) -> dict[str, str]:
     return {f"{row.Table}:{row.Row}": str(row.Description) for row in rows.itertuples()}
 
 
-def instalment_level(inst: pd.DataFrame, rel_tol: float) -> pd.DataFrame:
-    """One row per scheduled instalment: SK_ID_CURR, n_rows, n_flagged, underpaid, late.
+def row_level_shares(inst: pd.DataFrame) -> pd.DataFrame:
+    """The v1.0 per-payment-row shares per SK_ID_CURR: columns underpaid, late.
 
-    A scheduled instalment is the group (SK_ID_PREV, NUM_INSTALMENT_NUMBER,
-    DAYS_INSTALMENT). SK_ID_CURR is not in the key: a previous credit belongs to one
-    applicant, so it is carried with first(); curr_min/curr_max let the caller check that.
-    Leaving it out, plus one agg() pass instead of transforms, keeps RAM down (R2-03).
-    - n_flagged: rows the frozen feature flags as underpaid (AMT_PAYMENT < AMT_INSTALMENT);
-    - paid in full: sum(AMT_PAYMENT) >= AMT_INSTALMENT * (1 - rel_tol). The tolerance
-      absorbs float32 rounding of split parts (R2-01); without it ~11% of fully paid
-      2-part instalments look underpaid;
-    - underpaid = not paid in full (NaN if no payment amount is known);
-    - late = max(DAYS_ENTRY_PAYMENT) > DAYS_INSTALMENT: the last part decides.
+    Diagnostic only, kept so the CR-01 evidence (per row vs per instalment) stays
+    reproducible. It is NOT a feature: the features judge each instalment once
+    (features.instalment_level). A row with no amount or no date is left out (NaN).
     """
-    keyed = inst.assign(flagged=(inst["AMT_PAYMENT"] < inst["AMT_INSTALMENT"]).astype(np.int8))
-    grouped = keyed.groupby(["SK_ID_PREV", "NUM_INSTALMENT_NUMBER", "DAYS_INSTALMENT"], sort=False)
-    per = grouped.agg(
-        SK_ID_CURR=("SK_ID_CURR", "first"),
-        curr_min=("SK_ID_CURR", "min"),
-        curr_max=("SK_ID_CURR", "max"),
+    amounts_known = inst["AMT_PAYMENT"].notna() & inst["AMT_INSTALMENT"].notna()
+    underpaid = inst["AMT_PAYMENT"] < inst["AMT_INSTALMENT"]
+    days_late = inst["DAYS_ENTRY_PAYMENT"] - inst["DAYS_INSTALMENT"]
+    helper = pd.DataFrame(
+        {
+            "SK_ID_CURR": inst["SK_ID_CURR"],
+            "underpaid": underpaid.astype(np.float32).where(amounts_known),
+            "late": (days_late > 0).astype(np.float32).where(days_late.notna()),
+        }
+    )
+    return helper.groupby("SK_ID_CURR")[["underpaid", "late"]].mean()
+
+
+def instalment_diagnostics(inst: pd.DataFrame) -> pd.DataFrame:
+    """Per instalment (INSTALMENT_KEY index): row counts, v1.0 flags, applicant ids, min due.
+
+    - n_rows: payment rows in the instalment; n_flagged: rows the v1.0 rule called
+      underpaid (AMT_PAYMENT < AMT_INSTALMENT);
+    - curr_min / curr_max: differ if an instalment were shared by several applicants;
+    - due_min: with the feature's due (= max), shows instalments whose AMT_INSTALMENT varies.
+    Same key, sort=False and dropna=False as features.instalment_level, so both frames
+    come out with the same index in the same order.
+    """
+    flagged = (inst["AMT_PAYMENT"] < inst["AMT_INSTALMENT"]).astype(np.int8)
+    keyed = inst[[*INSTALMENT_KEY, "SK_ID_CURR", "AMT_INSTALMENT"]].assign(flagged=flagged)
+    grouped = keyed.groupby(INSTALMENT_KEY, sort=False, dropna=False)
+    return grouped.agg(
         n_rows=("AMT_INSTALMENT", "size"),
         n_flagged=("flagged", "sum"),
-        paid=("AMT_PAYMENT", "sum"),
-        n_paid=("AMT_PAYMENT", "count"),
-        due=("AMT_INSTALMENT", "max"),
-        last_entry=("DAYS_ENTRY_PAYMENT", "max"),
+        curr_min=("SK_ID_CURR", "min"),
+        curr_max=("SK_ID_CURR", "max"),
+        due_min=("AMT_INSTALMENT", "min"),
     )
-    del keyed, grouped
-    due_day = per.index.get_level_values("DAYS_INSTALMENT")
-    amount_known = (per["n_paid"] > 0) & per["due"].notna()
-    paid_in_full = per["paid"] >= per["due"] * (1 - rel_tol)
-    per["paid_in_full"] = paid_in_full & amount_known
-    per["underpaid"] = (~paid_in_full).astype(float).where(amount_known)
-    late = per["last_entry"].to_numpy() > due_day.to_numpy()
-    per["late"] = pd.Series(late, index=per.index).astype(float).where(per["last_entry"].notna())
-    return per.reset_index(drop=True)
 
 
 def change_request_triggered(
@@ -130,31 +134,34 @@ def change_request_triggered(
 
 
 def installment_split_check(cfg: dict[str, Any]) -> dict[str, Any]:
-    """Compare the frozen per-row repayment shares with per-instalment versions (R1-02).
+    """Compare the v1.0 per-row repayment shares with the per-instalment features (CR-01).
 
-    Diagnostic only: it changes no feature. ARCHITECTURE §4.2 defines INST_UNDERPAID_SHARE
-    and INST_LATE_SHARE per payment row. If one scheduled instalment is paid in several
-    rows, each partial row counts as "underpaid" even when the parts add up, and a letter
-    would then tell the applicant they underpaid. This measures how often that happens.
-    The change-request rule (D-004, cfg["eda"]["split_check"]) was fixed before the run,
-    so the result cannot be read to suit. Output is aggregate-only (no applicant ids).
+    Diagnostic only: it changes no feature. Under v1.0, INST_UNDERPAID_SHARE and
+    INST_LATE_SHARE were computed per payment row, so a split instalment whose parts add up
+    was still "underpaid". This check found that (D-004 trigger) and led to CR-01. It now
+    compares the old per-row rule with the shipped feature (aggregate_installments), and
+    reports the counts CR-01 §5.1 lists as regression values for the real run.
+    The D-004 rule was fixed before the first run, so the result cannot be read to suit.
+    Output is aggregate-only (no applicant ids).
     """
     scfg = cfg["eda"]["split_check"]
+    rel_tol = cfg["features"]["inst_amount_rel_tol"]
+    abs_tol = cfg["features"]["inst_amount_abs_tol"]
     inst = load_table("installments", None, cfg)
     n_rows = len(inst)
 
-    # Row level first (the frozen features, from the same function), then free its temps.
-    by_row = aggregate_installments(inst[INSTALLMENT_INPUTS])
-    per = instalment_level(inst, scfg["amount_rel_tol"])
+    by_row = row_level_shares(inst)
+    feature = aggregate_installments(inst, rel_tol, abs_tol)
+    per = instalment_level(inst, rel_tol, abs_tol).join(instalment_diagnostics(inst))
+    n_prev_number_pairs = inst.groupby(["SK_ID_PREV", "NUM_INSTALMENT_NUMBER"], sort=False).ngroups
     del inst
-    by_instalment = per.groupby("SK_ID_CURR")[["underpaid", "late"]].mean()
 
     comparisons = {}
-    for name, row_col, inst_col in [
-        ("underpaid_share", "INST_UNDERPAID_SHARE", "underpaid"),
-        ("late_share", "INST_LATE_SHARE", "late"),
+    for name, row_col, feature_col in [
+        ("underpaid_share", "underpaid", "INST_UNDERPAID_SHARE"),
+        ("late_share", "late", "INST_LATE_SHARE"),
     ]:
-        pair = pd.DataFrame({"row": by_row[row_col], "instalment": by_instalment[inst_col]})
+        pair = pd.DataFrame({"row": by_row[row_col], "instalment": feature[feature_col]})
         pair = pair.dropna()
         differs = (pair["row"] - pair["instalment"]).abs() > scfg["diff_tolerance"]
         comparisons[name] = {
@@ -163,11 +170,19 @@ def installment_split_check(cfg: dict[str, Any]) -> dict[str, Any]:
             "share_applicants_differ": float(differs.mean()),
         }
 
-    # A flagged row is a false flag when its whole instalment was paid in full.
+    # A flagged row is a false flag when its instalment is judged not underpaid.
+    not_underpaid = per["underpaid"] == 0.0
     n_flagged = int(per["n_flagged"].sum())
-    n_false = int(per.loc[per["paid_in_full"], "n_flagged"].sum())
+    n_false = int(per.loc[not_underpaid, "n_flagged"].sum())
     share_false = n_false / n_flagged if n_flagged else 0.0
     spearmans = [c["spearman"] for c in comparisons.values()]
+
+    # Sparsity over the model's rows: application rows with INST_UNDERPAID_SHARE > 0.
+    app_ids = load_table("application", ["SK_ID_CURR"], cfg)["SK_ID_CURR"]
+    app_share = feature["INST_UNDERPAID_SHARE"].reindex(app_ids)
+    n_app_underpaid = int((app_share > 0).sum())
+    no_payment = per["n_paid"] == 0
+
     rss = round(peak_rss_mb(), 1)
     print(f"peak RSS after the installment split check: {rss:.1f} MiB")
     return {
@@ -177,17 +192,27 @@ def installment_split_check(cfg: dict[str, Any]) -> dict[str, Any]:
         "share_instalments_multi_row": float((per["n_rows"] > 1).mean()),
         "n_underpaid_rows": n_flagged,
         "share_false_underpaid_rows": share_false,
-        # The frozen feature compares each row exactly. On a single-row instalment, equal
-        # CSV decimals give equal float32, so there is no rounding bias; this counts flags
-        # where the shortfall is below the tolerance anyway (R2-01, for the CR decision).
+        # Single-row instalments the v1.0 rule flags but the shipped rule does not: the
+        # shortfall is within the tolerances (R2-01, R1-06).
         "n_single_row_flags_within_tolerance": int(
-            (per["paid_in_full"] & (per["n_rows"] == 1) & (per["n_flagged"] == 1)).sum()
+            (not_underpaid & (per["n_rows"] == 1) & (per["n_flagged"] == 1)).sum()
         ),
         **comparisons,
+        # CR-01 §5.1 regression values (expected counts: BUILD_PLAN Task 1.4b).
+        "n_underpaid_instalments": int((per["underpaid"] == 1.0).sum()),
+        "n_application_rows": len(app_ids),
+        "n_applicants_underpaid_nonzero": n_app_underpaid,
+        "share_applicants_underpaid_nonzero": n_app_underpaid / len(app_ids),
+        # due = max AMT_INSTALMENT; these instalments would differ if due were the min.
+        "n_instalments_due_varies": int((per["due_min"] < per["due"]).sum()),
+        "n_prev_number_pairs": n_prev_number_pairs,
+        "n_instalments_no_payment": int(no_payment.sum()),
+        "n_applicants_no_payment": int(per.loc[no_payment, "SK_ID_CURR"].nunique()),
         "rule": {
             "max_false_underpaid_share": scfg["max_false_underpaid_share"],
             "min_spearman": scfg["min_spearman"],
-            "amount_rel_tol": scfg["amount_rel_tol"],
+            "inst_amount_rel_tol": rel_tol,
+            "inst_amount_abs_tol": abs_tol,
             "source": "D-004 (confirmed by Vishnu)",
         },
         "change_request_triggered": change_request_triggered(share_false, spearmans, scfg),

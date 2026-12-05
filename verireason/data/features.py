@@ -42,15 +42,20 @@ INSTALLMENT_COLUMNS = [
     "INST_UNDERPAID_SHARE",
 ]
 AGGREGATE_COLUMNS = BUREAU_COLUMNS + PREVIOUS_COLUMNS + INSTALLMENT_COLUMNS
-# The installment columns the frozen §4.2 aggregates read. The interim table also holds
-# SK_ID_PREV and NUM_INSTALMENT_NUMBER for the EDA split-payment diagnostic (R1-02).
+# The installment columns the §4.2 aggregates read (v1.1, CR-01). SK_ID_PREV and
+# NUM_INSTALMENT_NUMBER are needed to group payment rows into instalments.
 INSTALLMENT_INPUTS = [
     "SK_ID_CURR",
+    "SK_ID_PREV",
+    "NUM_INSTALMENT_NUMBER",
     "DAYS_INSTALMENT",
     "DAYS_ENTRY_PAYMENT",
     "AMT_INSTALMENT",
     "AMT_PAYMENT",
 ]
+# One scheduled instalment = the payment rows sharing this key (ARCHITECTURE §4.2, CR-01).
+# DAYS_INSTALMENT is in the key so that each instalment has exactly one due day.
+INSTALMENT_KEY = ["SK_ID_PREV", "NUM_INSTALMENT_NUMBER", "DAYS_INSTALMENT"]
 
 
 def safe_divide(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
@@ -229,24 +234,56 @@ def aggregate_previous(prev: pd.DataFrame, recent_days: int) -> pd.DataFrame:
     return out.astype(np.float32)
 
 
-def aggregate_installments(inst: pd.DataFrame) -> pd.DataFrame:
-    """4 instalment-repayment aggregates per SK_ID_CURR (repayment history).
+def instalment_level(inst: pd.DataFrame, rel_tol: float, abs_tol: float) -> pd.DataFrame:
+    """Payment rows -> one row per scheduled instalment (ARCHITECTURE §4.2 rules 2-6).
 
-    A row with no payment date or amount has unknown lateness or underpayment, so it is
-    left out of the shares (NaN), but it still counts in INST_COUNT.
+    Why: installments_payments has one row per *payment*. An instalment paid in two parts
+    (300 + 200 against 500 due) gave two "underpaid" rows under the v1.0 per-row rule, so
+    99.75% of underpaid flags were false (CR-01). Each instalment is judged once here.
+    - due = max AMT_INSTALMENT, paid = sum AMT_PAYMENT, n_paid = known payment amounts,
+      last_entry = max DAYS_ENTRY_PAYMENT (pandas skips NaN in all four);
+    - underpaid: paid < due - max(due * rel_tol, abs_tol). rel_tol absorbs float32 rounding
+      when split parts are added back (R2-01); abs_tol says a shortfall of 1 currency unit
+      or less is rounding, not underpayment (R1-06). NaN if no payment amount or no due
+      amount is known: no payment is "unknown", not "underpaid" (Vishnu, CR-01 R1-01);
+    - late: last_entry > due day, so the last part decides. NaN if either day is unknown;
+    - days_late: max(last_entry - due day, 0), NaN under the same conditions.
+    The result keeps INSTALMENT_KEY as its index, so eda can attach its diagnostics by key.
+    SK_ID_CURR is carried with first(): no instalment is shared by applicants (EDA run).
+    dropna=False is a guard: a NaN key value still forms an instalment instead of vanishing.
     """
-    days_late = inst["DAYS_ENTRY_PAYMENT"] - inst["DAYS_INSTALMENT"]
-    amounts_known = inst["AMT_PAYMENT"].notna() & inst["AMT_INSTALMENT"].notna()
-    underpaid = inst["AMT_PAYMENT"] < inst["AMT_INSTALMENT"]
-    helper = pd.DataFrame(
-        {
-            "SK_ID_CURR": inst["SK_ID_CURR"],
-            "late": (days_late > 0).astype(np.float32).where(days_late.notna()),
-            "days_late": days_late.clip(lower=0),  # paying early is not negative lateness
-            "underpaid": underpaid.astype(np.float32).where(amounts_known),
-        }
+    grouped = inst.groupby(INSTALMENT_KEY, sort=False, dropna=False)
+    per = grouped.agg(
+        SK_ID_CURR=("SK_ID_CURR", "first"),
+        due=("AMT_INSTALMENT", "max"),
+        paid=("AMT_PAYMENT", "sum"),
+        n_paid=("AMT_PAYMENT", "count"),
+        last_entry=("DAYS_ENTRY_PAYMENT", "max"),
     )
-    groups = helper.groupby("SK_ID_CURR")
+    del grouped
+
+    amount_known = (per["n_paid"] > 0) & per["due"].notna()
+    allowed_shortfall = np.maximum(per["due"] * rel_tol, abs_tol)
+    underpaid = per["paid"] < per["due"] - allowed_shortfall
+    per["underpaid"] = underpaid.astype(np.float32).where(amount_known)
+
+    due_day = pd.Series(per.index.get_level_values("DAYS_INSTALMENT"), index=per.index)
+    days_after_due = per["last_entry"] - due_day
+    day_known = days_after_due.notna()  # NaN if the payment day or the due day is unknown
+    per["late"] = (days_after_due > 0).astype(np.float32).where(day_known)
+    per["days_late"] = days_after_due.clip(lower=0)  # paying early is not negative lateness
+    return per
+
+
+def aggregate_installments(inst: pd.DataFrame, rel_tol: float, abs_tol: float) -> pd.DataFrame:
+    """4 instalment-repayment aggregates per SK_ID_CURR (repayment history, rule 7).
+
+    All four use one unit, the instalment, so both shares have one denominator: "the share
+    of your instalments that were late or short". An instalment with no known payment
+    counts in INST_COUNT but is left out of the shares (NaN skipped by mean).
+    """
+    per = instalment_level(inst, rel_tol, abs_tol)
+    groups = per.groupby("SK_ID_CURR")
     out = pd.DataFrame(
         {
             "INST_COUNT": groups.size(),
@@ -280,7 +317,11 @@ def build_feature_table(cfg: dict[str, Any]) -> pd.DataFrame:
 
     bureau = aggregate_bureau(load_table("bureau", None, cfg), recent_days)
     previous = aggregate_previous(load_table("previous_application", None, cfg), recent_days)
-    installments = aggregate_installments(load_table("installments", INSTALLMENT_INPUTS, cfg))
+    installments = aggregate_installments(
+        load_table("installments", INSTALLMENT_INPUTS, cfg),
+        cfg["features"]["inst_amount_rel_tol"],
+        cfg["features"]["inst_amount_abs_tol"],
+    )
     print(f"peak RSS after the installments aggregates: {peak_rss_mb():.1f} MiB")
 
     feats = feats.join([bureau, previous, installments], how="left")

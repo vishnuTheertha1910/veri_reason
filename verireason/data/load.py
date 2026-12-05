@@ -46,8 +46,8 @@ TABLES: dict[str, dict[str, Any]] = {
     },
     "installments": {
         "csv": "installments_payments.csv",
-        # SK_ID_PREV and NUM_INSTALMENT_NUMBER are read only for the split-payment
-        # diagnostic (eda.installment_split_check, review R1-02); the features do not use them.
+        # SK_ID_PREV and NUM_INSTALMENT_NUMBER group payment rows into instalments for the
+        # INST_* features (features.INSTALMENT_KEY, CR-01) and the EDA split check.
         "usecols": [
             "SK_ID_CURR",
             "SK_ID_PREV",

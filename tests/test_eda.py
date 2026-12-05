@@ -13,11 +13,13 @@ from verireason.data.eda import (
     days_check,
     days_descriptions,
     installment_split_check,
-    instalment_level,
     main,
     summarize,
 )
+from verireason.data.features import instalment_level
 from verireason.data.load import TABLES, csv_to_parquet, downcast, load_table
+
+NAN = float("nan")
 
 
 def test_summarize_on_the_mini_application(mini_cfg):
@@ -63,7 +65,12 @@ SPLIT_ROWS = [
     # recognises it as paid in full. Both rows are FALSE flags.
     (4, 40, 1, -10, -10.0, 128068.817, 55409.775),
     (4, 40, 1, -10, -10.0, 128068.817, 72659.042),
+    (5, 50, 1, -60, NAN, 700.0, NAN),  # E1 no payment recorded: unknown, in no share
+    (5, 50, 1, -45, -50.0, 700.0, 700.0),  # E2 same (prev, number) as E1, other due day
+    (5, 50, 2, -30, -31.0, 700.0, 700.0),  # E3 due varies (700, then 750); paid
+    (5, 50, 2, -30, -30.0, 750.0, 50.0),  # 700 + 50 = 750 = max due: 50 < 750 is FALSE
 ]
+APPLICATION_IDS = [1, 2, 3, 4, 5, 6]  # 6 has no installment rows
 
 
 def split_frame() -> pd.DataFrame:
@@ -72,52 +79,54 @@ def split_frame() -> pd.DataFrame:
 
 
 def test_installment_split_check_on_hand_computed_split_payments(mini_cfg):
-    """4 applicants, 7 scheduled instalments, 3 of them paid in two rows (R1-02, R2-02)."""
+    """5 applicants, 10 instalments, 4 of them paid in two rows (R1-02, R2-02, CR-01)."""
     interim = Path(mini_cfg["paths"]["data_dir"]) / "interim"
     interim.mkdir(parents=True)
     split_frame().to_parquet(interim / "installments.parquet")
+    pd.DataFrame({"SK_ID_CURR": APPLICATION_IDS}).to_parquet(interim / "application.parquet")
 
     check = installment_split_check(mini_cfg)
 
-    assert check["n_rows"] == 10
-    assert check["n_instalments"] == 7  # A1 A2 B1 B2 B3 C1 D1: B2 and B3 stay separate
+    assert check["n_rows"] == 14
+    assert check["n_instalments"] == 10  # A1 A2 B1 B2 B3 C1 D1 E1 E2 E3
     assert check["n_instalments_with_several_applicants"] == 0
-    assert check["share_instalments_multi_row"] == pytest.approx(3 / 7)
-    assert check["n_underpaid_rows"] == 7  # A: 300, 200, 400; C: 100, 100; D: both parts
-    assert check["share_false_underpaid_rows"] == pytest.approx(4 / 7)  # A1's 2 + D1's 2
+    assert check["share_instalments_multi_row"] == pytest.approx(4 / 10)  # A1 C1 D1 E3
+    # A: 300, 200, 400; C: 100, 100; D: both parts; E3: 50 < 750.
+    assert check["n_underpaid_rows"] == 8
+    assert check["share_false_underpaid_rows"] == pytest.approx(5 / 8)  # A1 2, D1 2, E3 1
     assert check["n_single_row_flags_within_tolerance"] == 0  # A2's 400 < 500 is real
-    # underpaid, row vs instalment: 1: 1 vs 1/2, 2: 0 vs 0, 3: 1 vs 1, 4: 1 vs 0.
-    # Ranks [3, 1, 3, 3] vs [3, 1.5, 4, 1.5] -> rho = 2 / sqrt(13.5).
-    assert check["underpaid_share"]["spearman"] == pytest.approx(2 / np.sqrt(13.5))
-    assert check["underpaid_share"]["share_applicants_differ"] == pytest.approx(2 / 4)
-    # late, row vs instalment: 1: 1/3 vs 1/2, 2: 1/3 vs 1/3, 3: 0 vs 0, 4: 0 vs 0.
-    # Ranks [3.5, 3.5, 1.5, 1.5] vs [4, 3, 1.5, 1.5] -> rho = 4 / sqrt(18).
-    assert check["late_share"]["spearman"] == pytest.approx(4 / np.sqrt(18))
-    assert check["late_share"]["share_applicants_differ"] == pytest.approx(1 / 4)
-    assert check["change_request_triggered"] is True  # 4/7 false flags > 10%
+    # underpaid, row vs feature: 1: 1 vs 1/2, 2: 0 vs 0, 3: 1 vs 1, 4: 1 vs 0, 5: 1/3 vs 0.
+    # Ranks [4, 1, 4, 4, 2] vs [4, 2, 5, 2, 2] -> rho = 5 / sqrt(8 * 8).
+    assert check["underpaid_share"]["n_applicants"] == 5
+    assert check["underpaid_share"]["spearman"] == pytest.approx(5 / 8)
+    assert check["underpaid_share"]["share_applicants_differ"] == pytest.approx(3 / 5)
+    # late, row vs feature: 1: 1/3 vs 1/2, 2: 1/3 vs 1/3, 3, 4, 5: 0 vs 0.
+    # Ranks [4.5, 4.5, 2, 2, 2] vs [5, 4, 2, 2, 2] -> rho = 7.5 / sqrt(7.5 * 8).
+    assert check["late_share"]["spearman"] == pytest.approx(7.5 / np.sqrt(60))
+    assert check["late_share"]["share_applicants_differ"] == pytest.approx(1 / 5)
+    # CR-01 §5.1 counts.
+    assert check["n_underpaid_instalments"] == 2  # A2 and C1
+    assert check["n_application_rows"] == 6
+    assert check["n_applicants_underpaid_nonzero"] == 2  # 1 and 3; 6 has no history
+    assert check["share_applicants_underpaid_nonzero"] == pytest.approx(2 / 6)
+    assert check["n_instalments_due_varies"] == 1  # E3
+    assert check["n_prev_number_pairs"] == 9  # E1 and E2 share (50, 1)
+    assert check["n_instalments_no_payment"] == 1  # E1
+    assert check["n_applicants_no_payment"] == 1
+    assert check["change_request_triggered"] is True  # 5/8 false flags > 10%
     assert check["rule"]["source"] == "D-004 (confirmed by Vishnu)"
+    assert check["rule"]["inst_amount_abs_tol"] == mini_cfg["features"]["inst_amount_abs_tol"]
     assert check["peak_rss_mb_so_far"] > 0
 
 
 def test_instalment_level_shares_per_applicant(mini_cfg):
     """The per-instalment side, asserted directly (R2-02: catches max -> min for 'late')."""
-    per = instalment_level(split_frame(), mini_cfg["eda"]["split_check"]["amount_rel_tol"])
+    fcfg = mini_cfg["features"]
+    per = instalment_level(split_frame(), fcfg["inst_amount_rel_tol"], fcfg["inst_amount_abs_tol"])
     shares = per.groupby("SK_ID_CURR")[["underpaid", "late"]].mean()
-    assert shares["underpaid"].tolist() == [0.5, 0.0, 1.0, 0.0]
+    assert shares["underpaid"].tolist() == [0.5, 0.0, 1.0, 0.0, 0.0]  # E1 left out
     # A1's last part (day -95) is after its due day (-100), so A1 is late: 1 = 1/2.
-    assert shares["late"].tolist() == pytest.approx([0.5, 1 / 3, 0.0, 0.0])
-
-
-def test_fully_paid_float32_split_is_not_underpaid(mini_cfg):
-    """R2-01: the float32 parts of D1 sum below due, but D1 is paid in full."""
-    d1 = split_frame().tail(2)
-    assert d1["AMT_PAYMENT"].sum() < d1["AMT_INSTALMENT"].iloc[0]  # the float32 shortfall
-
-    per = instalment_level(d1, mini_cfg["eda"]["split_check"]["amount_rel_tol"])
-    assert per["paid_in_full"].tolist() == [True]
-    assert per["underpaid"].tolist() == [0.0]
-    exact = instalment_level(d1, 0.0)  # without the tolerance the case would be misjudged
-    assert exact["underpaid"].tolist() == [1.0]
+    assert shares["late"].tolist() == pytest.approx([0.5, 1 / 3, 0.0, 0.0, 0.0])
 
 
 def test_change_request_rule_is_either_condition(mini_cfg):
@@ -154,4 +163,6 @@ def test_main_writes_summary_json(mini_cfg, tmp_path, monkeypatch):
     assert summary["target_rate"] == 0.5
     assert summary["days_descriptions"] == {}  # no description CSV in the fixture
     check = json.loads((out.parent / "installment_split_check.json").read_text(encoding="utf-8"))
-    assert check["share_instalments_multi_row"] == 0.0  # the main fixture has no split rows
+    # The main fixture has 8 instalments; one of them, 100002's (15, 2), is paid in 2 rows.
+    assert check["share_instalments_multi_row"] == pytest.approx(1 / 8)
+    assert check["n_application_rows"] == 4

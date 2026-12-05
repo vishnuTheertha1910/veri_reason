@@ -56,12 +56,14 @@ PREVIOUS = pd.DataFrame(
 INSTALLMENTS = pd.DataFrame(
     [
         # id, prev id, instalment no., DAYS_INSTALMENT, DAYS_ENTRY_PAYMENT, AMT_INSTALMENT,
-        # AMT_PAYMENT (one row per instalment here; split payments: tests/test_eda.py)
+        # AMT_PAYMENT. One row per payment: instalment (15, 2) is paid in two rows (CR-01).
         (100001, 11, 1, -100, -105.0, 500.0, 500.0),  # 5 days early, paid in full
-        (100001, 11, 2, -70, -60.0, 500.0, 400.0),  # 10 days late, underpaid
+        (100001, 11, 2, -70, -60.0, 500.0, 400.0),  # 10 days late, short by 100
         (100001, 11, 3, -40, -40.0, 500.0, 500.0),  # on the day
         (100001, 11, 4, -10, NAN, 500.0, NAN),  # no payment recorded: left out of the means
         (100002, 15, 1, -200, -150.0, 1000.0, 1000.0),  # 50 days late
+        (100002, 15, 2, -170, -175.0, 1000.0, 600.0),  # split: 600 + 400 = 1000, paid in
+        (100002, 15, 2, -170, -172.0, 1000.0, 400.0),  # full; last part 2 days early
         (100003, 16, 1, -30, -35.0, 300.0, 300.0),
         (100003, 16, 2, -20, -25.0, 300.0, 200.0),  # early but underpaid
     ],
@@ -88,10 +90,10 @@ EXPECTED = {
         "PREV_REFUSED_COUNT": 2,
         "PREV_REFUSED_SHARE": 0.5,
         "PREV_RECENT_COUNT": 3,  # -50, -200, -10
-        "INST_COUNT": 4,
-        "INST_LATE_SHARE": 1 / 3,  # 1 late of 3 rows with a payment date
+        "INST_COUNT": 4,  # the no-payment instalment counts here
+        "INST_LATE_SHARE": 1 / 3,  # 1 late of 3 instalments with a payment date
         "INST_MAX_DAYS_LATE": 10.0,
-        "INST_UNDERPAID_SHARE": 1 / 3,  # 1 underpaid of 3 rows with a payment amount
+        "INST_UNDERPAID_SHARE": 1 / 3,  # 1 underpaid of 3 instalments with a payment amount
     },
     100002: {
         "BUREAU_COUNT": 1,
@@ -104,10 +106,12 @@ EXPECTED = {
         "PREV_REFUSED_COUNT": 0,
         "PREV_REFUSED_SHARE": 0.0,
         "PREV_RECENT_COUNT": 0,
-        "INST_COUNT": 1,
-        "INST_LATE_SHARE": 1.0,
+        # 2 instalments (3 payment rows). The per-row rule would give 3, 1/3, 50 and 2/3:
+        # both parts of the split instalment would count as "underpaid".
+        "INST_COUNT": 2,
+        "INST_LATE_SHARE": 0.5,  # (15, 1) late; (15, 2) last paid on day -172 < -170
         "INST_MAX_DAYS_LATE": 50.0,
-        "INST_UNDERPAID_SHARE": 0.0,
+        "INST_UNDERPAID_SHARE": 0.0,  # 600 + 400 = 1000 = due
     },
     100003: {
         "BUREAU_COUNT": 2,

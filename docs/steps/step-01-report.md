@@ -333,3 +333,136 @@ $ ruff format --check .   → 43 files already formatted
 $ python <scratchpad>/mutate_r2.py   → 6 of 6 KILLED; afterwards: 83 passed
 $ notebooks: 01 regenerated (PASTE text cites D-004 and peak_rss_mb_so_far, "provisional" removed); 02 byte-identical (cmp)
 ```
+
+---
+
+## CR-01 (Tasks 1.4a/1.4b)
+Status: DONE (architecture v1.1, D-005). Built 2026-12-05 on Vishnu's PC (Windows 11, Python 3.12.10, `.venv`), real Kaggle data. Not committed.
+
+### What changed and why
+The real EDA run showed that `installments_payments.csv` has one row per *payment*: judged per row, 99.75% of "underpaid" flags were false (split instalments whose parts add up). CR-01 Option A judges each scheduled instalment once.
+
+| file | change |
+|---|---|
+| `verireason/data/features.py` | Added `INSTALMENT_KEY` (SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT) and `instalment_level(inst, rel_tol, abs_tol)` (rules 2–6: due = max, paid = sum, n_paid, last_entry; underpaid = `paid < due − max(due·rel_tol, abs_tol)`, NaN if no payment amount; late = last_entry > due day; days_late clipped at 0). `aggregate_installments(inst, rel_tol, abs_tol)` now groups instalments per applicant (rule 7). `INSTALLMENT_INPUTS` gains the 2 ID columns. `build_feature_table` passes the 2 config tolerances. |
+| `verireason/data/eda.py` | Imports `INSTALMENT_KEY`, `instalment_level`, `aggregate_installments` from `features` (no redefinition). The old per-row rule survives only as the diagnostic `row_level_shares`. `instalment_diagnostics` groups n_rows, n_flagged, curr_min/max, due_min by the same key. The split check compares per-row vs the shipped feature and adds the 6 CR-01 §5.1 counts (+ `n_application_rows`, `n_applicants_underpaid_nonzero`, needed to check 2,372 exactly). D-004 fields kept. |
+| `configs/default.yaml` | `features.inst_amount_rel_tol: 1.0e-6`, `features.inst_amount_abs_tol: 1.0`, `schema_version: 2`; removed `eda.split_check.amount_rel_tol`; the false "far below one cent" comment replaced by the CR-01 §4.1 text. Step 4 keys untouched. |
+| `verireason/data/load.py` | Comment only (the 2 ID columns are now feature inputs). |
+| `tests/fixtures/mini_side_tables.py` | 100002 split instalment (600 + 400 vs 1000); EXPECTED[100002] = COUNT 2, LATE 0.5, UNDERPAID 0.0, MAX 50.0. |
+| `tests/test_aggregates.py` | Updated call; new tests `test_split_payment_counts_once`, `test_float32_split_is_not_underpaid` (abs_tol = 0), `test_shortfall_within_one_unit_is_not_underpaid` (0.5 → 0, 1.5 → 1), `test_zero_due_is_not_underpaid`, `test_instalment_with_no_payment_is_counted_but_not_in_shares`, `test_last_part_decides_late` (both row orders), `test_max_days_late_equals_per_row_formula`. |
+| `tests/test_eda.py` | `SPLIT_ROWS` gains applicant 5: E1 no payment, E2 same (prev, number) as E1 but another due day, E3 due varies (700 then 750, paid 700 + 50). Hand values re-derived (rho underpaid 5/8, rho late 7.5/√60, false share 5/8, all 8 new counts). The float32-split test moved to test_aggregates. `test_main_writes_summary_json`: the main fixture now has 1 split instalment of 8. |
+
+**Implementation choices**
+- `instalment_level` keeps `INSTALMENT_KEY` as its index (the old eda version reset it). Why: eda attaches its diagnostics with `.join` on the key; both groupbys use the same key, `sort=False`, `dropna=False`, so the indexes are identical. Alternative (relying on row position) was rejected as fragile.
+- The split check calls `aggregate_installments` (the shipped feature) *and* `instalment_level` (for counts), so the instalment groupby runs twice. Why: the comparison must be against the real feature function, not a re-derivation. Cost: EDA peak 3,428.9 MiB vs 2,849.5 MiB before (below), still under the 6 GB target. The feature build itself runs it once.
+- `n_applicants_no_payment` counts installments applicants (1,249 in the CR), not application rows.
+
+### Commands run and real outputs
+```
+$ pytest tests/test_aggregates.py -q        → 20 passed in 2.56s
+$ pytest tests/test_eda.py tests/test_aggregates.py -q   → 27 passed in 3.10s
+```
+```
+$ python -m verireason.data.eda --config configs/default.yaml > results/runs/step01_eda_v2.log 2>&1
+exit=0   wall_s=29
+peak RSS after the installment split check: 3428.9 MiB
+  "n_rows": 13605401,
+  "n_instalments": 12862309,
+  "n_instalments_with_several_applicants": 0,
+  "share_instalments_multi_row": 0.05678544964205105,
+  "n_underpaid_rows": 1295493,
+  "share_false_underpaid_rows": 0.9976541748971242,
+  "n_single_row_flags_within_tolerance": 120,
+  "underpaid_share": {"n_applicants": 339578, "spearman": 0.09996162829631328, "share_applicants_differ": 0.2571515233613485},
+  "late_share":     {"n_applicants": 339578, "spearman": 0.9991177964749833,  "share_applicants_differ": 0.029998998757281094},
+  "n_underpaid_instalments": 2806,
+  "n_application_rows": 307511,
+  "n_applicants_underpaid_nonzero": 2372,
+  "share_applicants_underpaid_nonzero": 0.007713545206512937,
+  "n_instalments_due_varies": 89584,
+  "n_prev_number_pairs": 12861994,
+  "n_instalments_no_payment": 2891,
+  "n_applicants_no_payment": 1249,
+  "rule": {..., "inst_amount_rel_tol": 1e-06, "inst_amount_abs_tol": 1.0, ...},
+  "change_request_triggered": true,
+  "peak_rss_mb_so_far": 3428.9
+```
+Reproduction of CR-01 §1 under the rule it was measured with (relative tolerance only), `<scratchpad>/relonly.py` = the same `installment_split_check` with `inst_amount_abs_tol = 0.0`, nothing written to `results/`:
+```
+"share_false_underpaid_rows": 0.9975491955572126,
+"underpaid_share": {"spearman": 0.10195757929277309, "share_applicants_differ": 0.25706317841556287},
+"late_share": {"spearman": 0.9991177964749833, ...},
+"n_underpaid_instalments": 2934,
+"n_applicants_underpaid_nonzero": 2488
+```
+`share_applicants_differ` cause check, `<scratchpad>/boundary.py` (underpaid, relative-only rule):
+```
+dtypes float32 float32 float64
+differ f32-vs-f32: 0.25706317841556287
+differ f32-vs-f64 (v1.0 way): 0.260879680073503
+applicants with |diff| within 1e-6 of 0.1: 1296 of 339578
+```
+```
+$ python -m verireason.data.features --config configs/default.yaml > results/runs/step01_features.log 2>&1
+exit=0   wall_s=9
+PerformanceWarning: DataFrame is highly fragmented ... feats.insert(0, "TARGET", target)   (pre-existing code, unchanged)
+peak RSS after the installments aggregates: 2531.2 MiB
+{"n_rows": 307511, "n_features": 132, "target_rate": 0.08072881945686496,
+ "train": {"n": 215257, "target_rate": 0.08072675917624049},
+ "valid": {"n": 46127, "target_rate": 0.08073362672621241},
+ "test":  {"n": 46127, "target_rate": 0.08073362672621241}, "peak_rss_mb": 2531.2}
+```
+Cross-check of the written `data/processed/features.parquet`:
+```
+rows 307511
+underpaid>0 2372
+{'INST_COUNT': float32, 'INST_LATE_SHARE': float32, 'INST_MAX_DAYS_LATE': float32, 'INST_UNDERPAID_SHARE': float32}
+INST_COUNT==0 15868
+schema_version 2
+```
+
+### Expected vs actual (BUILD_PLAN Task 1.4b)
+| field | expected (reviewer-measured) | actual (real run above) | match |
+|---|---|---|---|
+| `n_underpaid_instalments` | 2,806 | 2,806 | yes |
+| application rows with INST_UNDERPAID_SHARE > 0 | 2,372 (0.77%) | 2,372 (0.7714%) | yes |
+| `n_instalments_due_varies` | 89,584 | 89,584 | yes |
+| `n_prev_number_pairs` | 12,861,994 | 12,861,994 | yes |
+| `n_instalments_no_payment` | 2,891 | 2,891 | yes |
+| `n_applicants_no_payment` | 1,249 | 1,249 | yes |
+| `n_instalments` (CR §1) | 12,862,309 | 12,862,309 | yes |
+| false share (CR §1) | 0.9975 | 0.99765 shipped rule; **0.9975492** relative-only | yes, see note 1 |
+| underpaid Spearman (CR §1) | 0.102 | 0.0999 shipped rule; **0.10196** relative-only | yes, see note 1 |
+| late Spearman (CR §1) | 0.9991 | 0.99912 | yes |
+| underpaid applicants differ (CR §1) | 26.1% | 25.7% (both rules) | see note 2 |
+| features output rows | 307,511 | 307,511 | yes |
+| features peak RSS | ≤ about 3.5 GiB est.; ≤ 6 GB target | 2,531.2 MiB, wall 9 s | yes |
+
+Notes:
+1. The CR §1 numbers were measured under the relative-only tolerance. With `abs_tol = 0` the check reproduces them to every printed digit (0.9975491955572126, 0.10195757929277309, 2,934, 2,488). The shipped 1-unit floor turns 128 more instalments to "not underpaid", which moves the false share to 0.99765 and rho to 0.0999. Expected, by design.
+2. `share_applicants_differ` (a diagnostic, not a regression value) is 0.2571 vs the v1.0 log's 0.2609. Cause: 1,296 applicants have |row share − instalment share| exactly 0.1 in decimal. v1.0 compared a float32 share with a float64 one, which tipped them over the `> 0.1` threshold; both shares are now float32. Same effect on late (0.029999 vs 0.029896). Not a feature change; the code was not adjusted.
+3. EDA peak RSS rose from 2,849.5 to 3,428.9 MiB (the instalment groupby now runs twice, see choices). Under 6 GB; free RAM before the run was 6.9 GiB.
+
+### Tests and checkpoint
+```
+$ pytest -q                 → 224 passed in 39.08s
+$ ruff check .              → 1 E501 in tests/test_aggregates.py:157 → fixed (split the line) → All checks passed!
+$ ruff format --check .     → 63 files already formatted
+$ pytest tests/test_aggregates.py -q (after the fix) → 20 passed in 2.54s
+```
+Mutation checks, on a scratchpad copy of `verireason/`, `tests/`, `configs/` (PYTHONPATH pointed at the copy; `verireason.data.features.__file__` printed to confirm), then deleted:
+```
+M1 aggregate_installments back to the v1.0 per-row rule:
+   FAILED test_installment_aggregates[100002], test_split_payment_counts_once,
+          test_feature_table_keeps_application_rows_and_fills_counts   → 3 failed, 17 passed
+M2 allowed_shortfall = due * rel_tol (abs_tol dropped):
+   FAILED test_shortfall_within_one_unit_is_not_underpaid             → 1 failed, 19 passed
+```
+
+**Review fixes (`docs/reviews/step-01-CR01-round-1.md`, APPROVED):** CR01 R1-01 fixed: a 499.0 row (short by exactly 1.0) was added to `test_shortfall_within_one_unit_is_not_underpaid`, expecting `[0.0, 1.0, 0.0]`. CR01 R1-02 fixed: new `test_unknown_due_day_still_forms_an_instalment`, where a NaN DAYS_INSTALMENT still gives COUNT 2, UNDERPAID 0.5 and LATE 0.0. On a scratchpad copy, both mutants now fail: `<` to `<=` gives 1 failed / 27 passed, and removing `dropna=False` gives 1 failed / 27 passed. Afterwards, `pytest -q` gave 225 passed in 38.06s, and ruff check and ruff format were both clean. R1-04 was skipped (optional).
+
+### Notes for later steps
+- `data/processed/` (features, splits, manifest) now exists from real data at schema_version 2; P9 → P10 → P12 → Step 4 runs can use it.
+- `share_applicants_differ` is sensitive at exactly 0.1; if it is ever used for a decision, compare with a small epsilon.
+- Pre-existing `PerformanceWarning` (fragmented frame) at `features.py` `feats.insert(0, "TARGET", ...)`; harmless, not touched (out of scope).
+- 15,868 application rows have INST_COUNT = 0 (no installment history).

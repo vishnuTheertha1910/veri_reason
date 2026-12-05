@@ -33,16 +33,19 @@ features:                        # DATA_PLAN §3 (DEC-04 = A, DEC-02 = A)
     - HOUR_APPR_PROCESS_START
   days_employed_anomaly: 365243  # placeholder value -> NaN + DAYS_EMPLOYED_ANOM flag
   recent_days: 365               # BUREAU_RECENT_COUNT / PREV_RECENT_COUNT window
-  schema_version: 1              # bump when the feature list or dtypes change
+  # INST_UNDERPAID_SHARE: underpaid if paid < due - max(due * rel_tol, abs_tol) (CR-01).
+  # relative part: float32 rounding of split parts (R2-01); at most about 3.8 units on the
+  # largest instalment (3,771,488), where float32 spacing is 0.25. abs part: shortfalls of
+  # 1 currency unit or less are rounding, not underpayment (CR-01 R1-06).
+  inst_amount_rel_tol: 1.0e-6
+  inst_amount_abs_tol: 1.0
+  schema_version: 2              # bump when the feature list, dtypes or meanings change (2: CR-01)
 
 eda:                             # Task 1.2
   top_missing: 20
   split_check:                   # review R1-02: per-row vs per-instalment repayment shares
     diff_tolerance: 0.1          # an applicant "differs" if |row share - instalment share| > this
-    # float32 parts of a split payment can sum a few ulps below the amount due (review
-    # R2-01: ~11% of fully paid 2-part instalments). Relative, because the ulp grows with
-    # the amount; 1e-6 is far below one cent on any instalment in the data.
-    amount_rel_tol: 1.0e-6
+    # The underpaid tolerances are features.inst_amount_rel_tol / inst_amount_abs_tol (CR-01).
     # Change-request trigger, fixed BEFORE the real run (D-004, confirmed by Vishnu):
     # raise a CR on ARCHITECTURE §4.2 if false underpaid flags > 10% of underpaid rows,
     # or Spearman rho < 0.9 for either share.

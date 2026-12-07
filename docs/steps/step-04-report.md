@@ -319,3 +319,24 @@ ruff format --check .     -> 63 files already formatted
 .venv\Scripts\ruff check .               -> All checks passed!
 .venv\Scripts\ruff format --check .      -> 63 files already formatted
 ```
+
+## Real-data run (2026-12-07, Vishnu's PC)
+
+The orchestrator ran these; the full log is `results/runs/step04_rashomon.log`. Outputs are in `results/stability/`.
+
+| command | time | key output |
+|---|---|---|
+| `python -m verireason.model.rashomon --config configs/default.yaml` | 28 min 44 s | 40 candidates; ε = 0.005 keeps all 40 (0 excluded); reference in set |
+| `python -m verireason.reasons.stability --compute-shap ...` | 1 min 56 s | family SHAP for all 40 members and the 12 grid models |
+| `python -m verireason.reasons.stability ...` | 9 s | see summary below |
+| `python -m verireason.reasons.engine --gated ...` | 10 s | gated reasons for 9,226 rejected test applicants |
+| `python -m verireason.reasons.stability --sweep ...` | 34 s | τ, ε and grid tables, plot |
+
+**Summary** (`summary.json`, τ = 0.8, k = 3, 40 models, 9,226 rejected, 1,000 member-bootstrap resamples):
+- U = 0.3685, CI [0.3538, 0.3773], bias −0.0002. In 36.9% of letters, at least one of the reference model's top-3 families is unstable.
+- U1 = 0.0021, CI [0.0020, 0.0030]. The #1 reason is unstable in 0.2% of letters.
+- Top-1 disagreement 4.56%; mean top-3 Jaccard 0.879.
+- Multiplicity: 72.8% of the rejected are rejected by all 40 models, and 27.2% would be approved by at least one.
+- τ sweep (`tau_tradeoff.csv`): U = 0.175 / 0.227 / 0.292 / 0.369 / 0.469 / 0.673 at τ = 0.5 / 0.6 / 0.7 / 0.8 / 0.9 / 1.0. Generic-only letters are 0% / 0% / 0% / 0.01% / 0.04% / 0.39%.
+- ε sensitivity: ε = 0.002 keeps 39 models (U = 0.3873); ε ≥ 0.005 keeps 40 (U = 0.3685).
+- Grid sensitivity: 11 in-ε grid models alone give U = 0.428 [0.354, 0.481]; members plus grid (50) give U = 0.390 [0.373, 0.408].

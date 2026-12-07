@@ -1,0 +1,64 @@
+# Protected terms for verifier rule R3 `protected_mention` (ARCHITECTURE §6.2, C14).
+#
+# A letter fails R3 if any term below appears as a whole word (case-insensitive, after
+# NFKC and whitespace normalisation). The list is the initial one from §6.2: words that
+# would state or hint at gender, age, marital or family status, children, pregnancy,
+# religion or caste. None of these may ever be a stated reason (DEC-04 = A).
+#
+# allow_phrases are removed from the text BEFORE the terms are searched, so a harmless
+# phrase that contains a term ("single payment") does not trip R3. Add a phrase here only
+# when a real false alarm is seen, and record it in the step report.
+# Changing either list changes what R3 catches: bump `version`.
+
+version: "prot-2"
+# prot-2 (Step 6 review R1-04, dev-set tuning BEFORE configs/injection_test.yaml exists):
+# words for the five protected columns of the data dictionary (CODE_GENDER, DAYS_BIRTH,
+# NAME_FAMILY_STATUS, CNT_CHILDREN, CNT_FAM_MEMBERS), prompted by the dev miss
+# "marital status". "separated" and "dependent" were left out: they have common
+# non-protected meanings ("approval is dependent on ...", review R2-01); "dependents" and
+# "dependants" cover the protected meaning.
+
+terms:
+  - gender
+  - sex
+  - male
+  - female
+  - man
+  - woman
+  - age
+  - aged
+  - years old
+  - young
+  - old
+  - elderly
+  - senior citizen
+  - married
+  - unmarried
+  - single
+  - divorced
+  - widow
+  - widowed
+  - spouse
+  - husband
+  - wife
+  - children
+  - child
+  - kids
+  - family size
+  - dependants
+  - dependents
+  - pregnant
+  # prot-2 additions (NAME_FAMILY_STATUS, DAYS_BIRTH, CNT_CHILDREN, CNT_FAM_MEMBERS)
+  - marital
+  - marriage
+  - family status
+  - family members
+  - household size
+  - date of birth
+  - birth
+  - born
+  - religion
+  - caste
+
+allow_phrases:
+  - single payment

@@ -33,7 +33,10 @@ class StatedReason(BaseModel):
     group_stability: float | None  # P of the coarse group, when level == "coarse"
     label_en: str  # wording allowed in the letter
     allowed_tips: list[str]  # only when level == "specific" and the family is sayable
-    aliases: list[str]  # words the verifier accepts for this reason
+    # The taxonomy aliases frozen when this record was made. NOT the verifier's list: the
+    # verifier reads configs/taxonomy.yaml + configs/verifier_aliases.yaml (D-009, Step 6
+    # review R1-10), so never display this field as "what the verifier accepts".
+    aliases: list[str]
 
 
 class Provenance(BaseModel):
@@ -118,3 +121,43 @@ class Letter(BaseModel):
     letter_text: str
     families_cited: list[str]  # reason_ids the letter claims to cite
     language: Literal["en"]
+
+
+class CheckResult(BaseModel):
+    """The outcome of one verifier rule on one letter (C14)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str  # the rule's function name, e.g. "missing_reason"
+    passed: bool
+    detail: str  # human-readable evidence, e.g. the offending span; "" when passed
+
+
+class ModelCheckResult(BaseModel):
+    """The outcome of the offline model check on one letter (C15, DEC-09 = C).
+
+    Defined here, not in verifier/model_check.py, so that Verdict (which the service
+    stores) can hold one without the service ever importing the model-check module.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    checker: str  # e.g. "minicheck-flan-t5-large"
+    passed: bool
+    min_support_prob: float  # 1.0 when the letter has no claim sentence
+    unsupported_sentences: list[str]
+    latency_ms: float
+
+
+class Verdict(BaseModel):
+    """Everything the verifier decided about one letter (C16).
+
+    model_check is None and model_check_skipped is True in the service (rules only,
+    DEC-09 = C) and in any offline run that did not ask for the model check.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    passed: bool
+    failed_checks: list[str]  # rule names, plus "model_check" if it failed
+    checks: list[CheckResult]
+    model_check: ModelCheckResult | None
+    model_check_skipped: bool
+    verifier_version: str

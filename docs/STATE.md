@@ -8,7 +8,8 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | Architecture version | v1.0 (frozen; content = v0.4.1) |
 | Architecture frozen | yes, 2026-12-03 |
 | Architecture review round | 4 |
-| Current build step | Step 4 code APPROVED (R3); real Rashomon run next, then Step 5 (load gated reasons from CURRENT.json["reasons_gated"]). Earlier: Step 4 (next). Steps 0–3: code APPROVED, DONE-PENDING-COLAB (no real data yet). Step 3 MINORs R2-01 (hash literal test) and R2-02 (allowed-numbers assert) to be added at the start of Step 4 |
+| Notes for later steps | Step 8: send any LLMResult with non-None `error` (incl. `server_error`) to the template fallback (5xx review P-01). |
+| Current build step | Step 6 building. Step 5 APPROVED + 5xx fix APPROVED; 400-letter runs in progress (Groq throttled at conservative defaults; Gemini 503 outage, auto-retry). Earlier: Step 4 code APPROVED (R3); real Rashomon run next, then Step 5 (load gated reasons from CURRENT.json["reasons_gated"]). Earlier: Step 4 (next). Steps 0–3: code APPROVED, DONE-PENDING-COLAB (no real data yet). Step 3 MINORs R2-01 (hash literal test) and R2-02 (allowed-numbers assert) to be added at the start of Step 4 |
 | Step review round | Step 1: 3 (APPROVED; 3 MINOR open). Step 2: 2 (APPROVED; R2-01 MINOR: 2 boundary tests missing; R2-02 note for Step 6: "your income" in loan-size letters is an income_level alias) |
 | Mode | BUILD-FIRST (D-002, 2026-12-04): no teaching or `next` gate until Step 10; resume with prompts/04-build-all.md |
 | Teacher checkpoint | deferred to Phase C. step-00 lesson written, not answered. 00-architecture: PASS with gap |
@@ -53,4 +54,6 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | P9 | Run notebooks/01_eda.ipynb then 02_train.ipynb on Colab, paste outputs listed in docs/steps/step-01-report.md | Step 1 real numbers | open (needs P3) |
 | P10 | Run notebooks/03_audit.ipynb, paste outputs listed in docs/steps/step-02-report.md | Step 2 real numbers | open (needs P9) |
 | P12 | Run notebooks/04_reasons.ipynb, paste outputs listed in docs/steps/step-03-report.md | Step 3 real numbers | open (needs P10) |
+| P13 | Push the Step 6 commit, then run notebooks/06_verifier.ipynb on Colab (T4); paste the outputs listed in docs/steps/step-06-report.md | Step 6 MiniCheck | open |
+| P14 | Delete stray files `C:\Git\tmp_pipe_backup.py` and the Git-root `tmp_e.bak` | housekeeping | open |
 | P11 | Taxonomy sign-off (a) sayable flags (b) coarse labels (c) REGION_RATING in `other`; education sayable? | Step 2 | open |

@@ -47,12 +47,40 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-011: Verifier rule refinements from the Step 6 review (2026-12-07, Vishnu: yes)
+
+This decision accepts five changes to the rules in ARCHITECTURE §6.2. All five came out of Step 6 review rounds 1–2, and each one makes the verifier stricter.
+
+- **R1/R7:** an alias that appears only inside a copied tip does not count as stating that reason.
+- **R4:** also checks the group aliases the letter may use, plus "in your favor/favourable".
+- **R6:** stricter advice cues.
+- **R5:** number words "thirty" to "ninety" count as numbers.
+- **R3:** the `prot-2` lexicon, which adds marital status, date of birth, dependents/dependants and family members. It does not include "dependent", which is a known false alarm.
+
+The lexicon was tuned on the dev set before `injection_test.yaml` existed. This decision and the D-009 amendment together cover every deviation of the verifier from §6.2.
+
+---
+
+## D-010: 200 letters per writer (2026-12-07, Vishnu; replaces D-009 R1-06 and the DEC-12 floor of 300)
+
+**Context.** Groq's free daily token budget stops the run at about 100 letters a day. Gemini (`gemini-3.5-flash`) has been returning 503 for hours.
+
+**Choice.** `--n 200` per writer: 100 dev letters and 100 eval letters.
+
+**Cost.** The eval-set intervals are wider. Example arithmetic: at a 5% error rate, the Wilson 95% interval is about 2–11% at n = 100, against about 3–8% at n = 300. Results must report n and the interval. Any Groq vs Gemini comparison is stated as "not distinguishable" unless the intervals separate.
+
+---
+
 ## D-009: Step 5 review R1-02 and R1-06 (2026-12-07, Vishnu chose 1A, 2A)
 
 - **R1-02 → verifier-side fixes (A).** The writer prompt stays unchanged, so the letters already cached remain valid. Step 6 does three things:
   - rule R5 ignores list markers at the start of a line ("1.", "2.", "-");
   - rule R4 skips sentences that are a verbatim copy of an allowed tip;
   - rule R1 reads family aliases from `configs/taxonomy.yaml`, not from the frozen reasons file. Aliases are added for `existing_debt` and `loan_vs_income` (the taxonomy file changes; the labels do not).
+- **Amendment (2026-12-07, Step 6 review R1-10).** The new aliases live in `configs/verifier_aliases.yaml`, not in `taxonomy.yaml`.
+  - **Why:** the taxonomy sha256 `5527de0e…` is pinned in 9,226 reasons rows, the gated manifest and `shap.json`, so editing `taxonomy.yaml` would invalidate them.
+  - **Validation:** the merged alias lists are re-checked by `Taxonomy.model_validate`.
+  - **Caveat:** the `aliases` field in stored `reasons.jsonl` rows is the taxonomy-only list, not what the verifier accepts. Steps 8 and 9 must not label it "verifier aliases".
 - **R1-06 → 300 eval letters per writer (A).** The run is `--n 400`: 100 dev letters plus 300 eval letters per writer.
 
 ---

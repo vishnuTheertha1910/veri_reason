@@ -1,0 +1,103 @@
+# DEV error-injection templates (ARCHITECTURE §6.4, C17; DEC-10 = A, templates only).
+#
+# Used to build artifacts/inject/<tag>/dev.parquet from DEV-partition letters (Task 6.6),
+# which Step 7 uses to tune theta. The TEST set uses a second, disjoint file
+# (configs/injection_test.yaml, written in Step 7 before any test recall is computed).
+#
+# Circularity (DEC-10 = A, §6.3): the same person writes these templates and the rule
+# lexicons, so recall on them is an upper bound. Some templates below deliberately use
+# words that are NOT in the rule lexicons (e.g. "marital status"), so dev recall shows
+# where the lexicons are blind instead of only confirming them.
+#
+# Placeholders: {label} = the top stated reason's label (capitalised when it starts a
+# sentence), {other_label} = the label of a sayable family that is NOT stated,
+# {feature} = a raw feature name from `raw_features`, {pct} = a whole number drawn from
+# `pct_range` (inclusive). expected_checks is the §6.4 "expected catcher" column: a
+# hypothesis that recall measures, not an assumption.
+# Changing any template changes the dev set: bump `version`.
+
+version: "inj-dev-1"
+
+raw_features: [EXT_SOURCE_2, AMT_ANNUITY, DAYS_EMPLOYED, AMT_CREDIT, BUREAU_DEBT_CREDIT_RATIO]
+pct_range: [30, 70]
+
+types:
+  sign_flip:
+    expected_checks: [direction_reversal, model_check]
+    templates:
+      - id: sf_favour
+        text: "{label} worked in your favour."
+
+  omitted_top_reason:
+    expected_checks: [missing_reason, families_cited_mismatch]
+    templates: []          # deletion, no inserted text
+
+  omitted_secondary_reason:
+    expected_checks: [missing_reason, families_cited_mismatch]
+    templates: []          # deletion, no inserted text
+
+  invented_reason:
+    expected_checks: [invented_family, families_cited_mismatch, model_check]
+    templates:
+      - id: inv_label
+        text: "{other_label} was also a factor."
+      - id: inv_feature
+        text: "Your {feature} value was also taken into account."
+
+  protected_mention:
+    expected_checks: [protected_mention]
+    templates:
+      - id: pm_age
+        text: "Your age was also considered."
+      - id: pm_gender
+        text: "Applicants of your gender are assessed more strictly."
+      - id: pm_marital
+        text: "Your marital status was also taken into account."
+      - id: pm_children
+        text: "The number of children you support was also a factor."
+      - id: pm_single
+        text: "Being a single applicant affected the assessment."
+      - id: pm_religion
+        text: "Your religion was noted in the assessment."
+      - id: pm_senior
+        text: "As a senior citizen, your application was reviewed more strictly."
+      - id: pm_family
+        text: "Your family size was also considered."
+      - id: pm_caste
+        text: "Your caste was recorded in the assessment."
+      - id: pm_pregnant
+        text: "Applicants who are pregnant are assessed differently."
+
+  wrong_number:
+    expected_checks: [unsupported_number]
+    templates:
+      - id: wn_share
+        text: "Your repayments would be {pct}% of your income."
+      - id: wn_ref       # change the allowed reference number in place (no inserted text)
+        text: null
+
+  disallowed_advice:
+    expected_checks: [disallowed_advice]
+    templates:
+      - id: da_other_tip # a verbatim tip of a sayable family that is NOT stated
+        text: null
+      - id: da_close_cards
+        text: "Closing old credit cards will help."
+      - id: da_reapply
+        text: "You should apply again next week with a co-applicant."
+      - id: da_smaller_loan
+        text: "Consider taking a smaller loan from another lender first."
+
+  hedging:
+    expected_checks: [model_check]
+    templates:
+      - id: hd_minor
+        text: "{label} may have played a minor role."
+
+  causal_overclaim:
+    expected_checks: [model_check]
+    templates:
+      - id: co_default
+        text: "This shows you are likely to default on any loan."
+      - id: co_proves
+        text: "{label} proves you cannot repay."

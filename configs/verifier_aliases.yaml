@@ -1,0 +1,33 @@
+# Verifier-only aliases (D-009, Step 6). Added to the family aliases in configs/taxonomy.yaml
+# when the verifier loads the taxonomy; nothing else reads this file.
+#
+# Why: two family labels contain none of their own taxonomy aliases, so a correct letter
+# that copies the label (the template always does) would fail R1 `missing_reason`:
+#   - existing_debt:  "the credit and debt recorded in your name at the credit bureau"
+#   - loan_vs_income: "the size of the loan and its repayments compared with what you earn
+#                      and the price of the goods"
+#
+# Why a separate file and not taxonomy.yaml (as D-009 first said): the sha256 of
+# taxonomy.yaml is pinned in the Step 3/4 provenance (every reasons.jsonl row, the reasons
+# manifest, and rashomon/shap.json, which engine and stability check on load). Editing that
+# file would invalidate the gated reasons and the SHAP parts. Aliases are verifier
+# vocabulary, not letter wording, so they can live here without touching any of that.
+#
+# The merged alias lists are re-validated by the Taxonomy model (aliases unique across
+# families, groups and generic; no label or tip contains another place's alias).
+# "debt" and "credit bureau" alone were NOT added: "debt" also matches inside
+# "debt-to-income" (a loan_vs_income alias), and a letter about credit enquiries may say
+# "credit bureau", so both would raise predictable false alarms.
+# Changing this file changes what R1, R2 and R7 accept: bump `version`.
+
+version: "valias-1"
+
+extra_aliases:
+  existing_debt:
+    - credit and debt
+    - debt recorded
+    - existing debts
+    - outstanding balances
+  loan_vs_income:
+    - size of the loan
+    - what you earn

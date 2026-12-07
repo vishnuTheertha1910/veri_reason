@@ -34,6 +34,7 @@ nli = [
     "minicheck @ git+https://github.com/Liyan06/MiniCheck.git@b58b9fa69acbd1015ec970fa65dd752413a053d2",
     "torch>=2.3",
     "transformers>=4.44",
+    "accelerate>=1.0",          # MiniCheck loads with device_map="auto", which needs it (light; offline only)
 ]
 dashboard = [
     "streamlit>=1.38",          # ops dashboard (O9)

@@ -174,13 +174,24 @@ writer:                          # ARCHITECTURE C13 and §6.1, DEC-08 = B
 
 verifier:                        # ARCHITECTURE §6.2-6.3, DEC-09 = C
   version: v0                    # bumped when theta is frozen (Task 7.1)
+  provisional_version: v-prov    # Task 6.5 natural-letter verdicts: debugging only, never reported
+  taxonomy_path: configs/taxonomy.yaml
+  # D-009: verifier-only aliases; kept out of taxonomy.yaml because its sha256 is pinned
+  # in the Step 3/4 provenance (see the file header).
+  extra_aliases_path: configs/verifier_aliases.yaml
+  protected_terms_path: configs/protected_terms.yaml
+  cues_path: configs/verifier_cues.yaml
+  max_words_slack: 1.2           # R8 fails above writer.max_words x 1.2 words (§6.2)
   model_check:
     checker: minicheck-flan-t5-large
+    minicheck_model_name: flan-t5-large   # MiniCheck(model_name=...) in the nli extra
     theta: 0.5
     in_service: false
 
 inject:                          # ARCHITECTURE §6.4, DEC-10 = A
+  version: 1                     # tag = inject-v<version>-<git7>
   seed: 4202
+  dev_templates_path: configs/injection_dev.yaml
   n_per_type_dev: 50
   n_per_type_test: 50
 

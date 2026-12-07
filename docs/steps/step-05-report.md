@@ -516,3 +516,35 @@ KILLED   prompt hash dropped from gen_settings      4 failed, 63 passed
 
 ### Vishnu: please run (after round 1)
 **Before** any 300-letter run, answer R1-02 (writer-side or verifier-side fixes) and R1-06 (`--n 300` or `--n 400`). Then run items 1–6 of the list above. When the reasons file changes, follow the R1-05 rule.
+
+---
+
+## Post-approval fix: 5xx retry (after commit c98aac1)
+
+**Trigger.** The real run `python -m verireason.writer.batch --writer gemini --n 400` (log: `results/runs/step05_gemini_400.log`) printed `gemini: 5 cached, 395 to write, target n=400`. It then crashed on its first new call with `openai.InternalServerError: Error code: 503` and exited 1. The client backed off only on 429; every 5xx was raised. The cache held its 5 rows; no row was lost.
+
+**Fix.**
+- `llm_client.py`: `RETRYABLE_STATUS = (429, 500, 502, 503, 504)`. One `except (RateLimitError, InternalServerError)` branch backs off 1, 2, 4, 8 s with **one shared count** (`writer.max_retries`). After the cap it returns `error="rate_limited"` (last refusal was a 429) or the new `error="server_error"`. Any other 5xx (for example 501) is still raised.
+- `batch.py`: on `rate_limited` or `server_error`, the batch stops with no traceback and prints `<writer>: provider still failing (<error>) after every backoff; stopped cleanly with N letters cached. Rerun the same command later.` That letter is not cached, so the rerun retries it. Manifest and `CURRENT.json` are written as on any normal end.
+- No cache file was touched. No verifier file was touched. No API calls were made.
+
+**Tests** (fake transport):
+- `test_5xx_then_success_backs_off_once`, for 500/502/503/504 (4 cases).
+- `test_5xx_every_time_gives_server_error_after_max_retries`: sleeps `[1, 2, 4, 8]`, 5 calls.
+- `test_429_and_503_share_one_retry_count`.
+- `test_other_5xx_is_raised` (501).
+- In batch: `test_persistent_server_error_stops_cleanly_and_resumes`. It does not raise, the message is printed, the cache keeps its 2 rows, and the rerun makes only the 3 missing calls.
+
+```
+pytest tests/test_llm_client.py tests/test_batch.py -q -> 72 passed
+pytest -q                                            -> 313 passed in 109.27s
+ruff check .                                         -> All checks passed!
+ruff format --check (touched files)                  -> 7 files already formatted
+```
+**Mutants** (scratchpad copy, each alone, then restored: "copy restored"):
+```
+KILLED   5xx not retried (crash as before)        6 failed, 66 passed
+KILLED   batch does not stop on server_error      1 failed, 71 passed
+KILLED   every 5xx retried (status filter off)    1 failed, 71 passed
+```
+**Vishnu: please run.** Rerun the same command: `python -m verireason.writer.batch --writer gemini --n 400`. It resumes from the 5 cached letters.

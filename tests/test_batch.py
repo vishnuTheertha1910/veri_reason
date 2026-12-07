@@ -203,6 +203,19 @@ def test_rate_limited_letter_is_not_cached(cfg, reasons_path):
     assert client.calls == 5
 
 
+def test_persistent_server_error_stops_cleanly_and_resumes(cfg, reasons_path, capsys):
+    """A 503 that outlasts every backoff: no traceback, cache intact, rerun resumes."""
+    path = generate_batch(reasons_path, "groq", 2, cfg, FakeClient())
+    failing = FakeClient(error="server_error")
+    generate_batch(reasons_path, "groq", 5, cfg, failing)  # must not raise
+    assert failing.calls == 1  # stopped at the first failing letter
+    assert "stopped cleanly with 2 letters cached" in capsys.readouterr().out
+    assert len(load_cache(path)) == 2
+    client = FakeClient()
+    generate_batch(reasons_path, "groq", 5, cfg, client)
+    assert client.calls == 3
+
+
 def test_malformed_letter_is_cached_as_a_measured_outcome(cfg, reasons_path):
     path = generate_batch(reasons_path, "groq", 2, cfg, FakeClient(error="malformed_output"))
     rows = load_cache(path)

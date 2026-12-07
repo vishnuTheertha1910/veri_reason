@@ -8,8 +8,9 @@ What it adds on top of the SDK (the SDK's own retries are switched off, max_retr
 so every retry is ours, counted and logged):
 - a client-side throttle at the provider's requests and tokens per minute, so a batch
   stays under the free-tier limits instead of hitting them;
-- HTTP 429: exponential backoff 1, 2, 4, 8 s (writer.max_retries), then
-  error="rate_limited";
+- HTTP 429, and the transient server errors 500/502/503/504: exponential backoff
+  1, 2, 4, 8 s (writer.max_retries, one shared count), then error="rate_limited" or
+  error="server_error" (a Gemini 503 crashed a real 400-letter run before this);
 - bad JSON or a schema mismatch: one retry with the same prompt, then
   error="malformed_output";
 - timeout (writer.timeout_s): error="timeout", no retry;
@@ -18,7 +19,7 @@ so every retry is ours, counted and logged):
 - per-provider max_tokens and reasoning_effort (CR-02): both writers are reasoning
   models whose hidden reasoning counts against max_tokens, so 400 left no room for the
   letter. max_tokens is a cost cap, not the length limit (that is prompt rule 8).
-Any other API error (401, 5xx) is raised: it needs a person, not a retry.
+Any other API error (401, other 4xx and 5xx) is raised: it needs a person, not a retry.
 """
 
 import os
@@ -44,7 +45,11 @@ MALFORMED_ATTEMPTS = 2  # the first call plus "one retry with the same prompt" (
 GROQ_CAP_HIT = "max completion tokens reached"
 WINDOW_S = 60.0  # rpm and tpm are per-minute limits
 
-LLMError = Literal["malformed_output", "timeout", "rate_limited"]
+# 429 = too many requests; 500/502/503/504 = the provider is briefly down or overloaded.
+# All are worth waiting for; anything else is not (it would fail the same way again).
+RETRYABLE_STATUS = (429, 500, 502, 503, 504)
+
+LLMError = Literal["malformed_output", "timeout", "rate_limited", "server_error"]
 
 
 class LLMResult(BaseModel):
@@ -264,26 +269,30 @@ class LLMClient:
     ) -> LLMResult:
         """One letter: call, classify the answer, then retry or return (C13).
 
-        429 -> back off and retry (up to max_retries); timeout -> give up; a malformed
+        429 or 500/502/503/504 -> back off and retry (up to max_retries, one shared
+        count); timeout -> give up; a malformed
         answer (bad JSON, or Groq's schema 400) -> one retry with the same prompt.
         cached_tokens_in is the last cached row's tokens_in for this writer, used only to
         estimate the cost of a Groq 400 before this client has measured anything.
         """
         tally = CallTally(model_id=self.provider_cfg["model"])
-        n_rate_limited = n_malformed = 0
+        n_retried = n_malformed = 0
         while True:
             self.wait_for_capacity()
             start = self.clock()
             tally.n_calls += 1
             try:
                 completion = self.call_api(messages)
-            except openai.RateLimitError:
+            except (openai.RateLimitError, openai.InternalServerError) as err:
+                if err.status_code not in RETRYABLE_STATUS:
+                    raise
                 tally.latency_ms += (self.clock() - start) * 1000
                 self.window.append((start, 0))  # a refused call still counts as a request
-                if n_rate_limited == self.writer_cfg["max_retries"]:
-                    return tally.result(None, "rate_limited")
-                self.sleep(self.writer_cfg["backoff_base_s"] * 2**n_rate_limited)
-                n_rate_limited += 1
+                if n_retried == self.writer_cfg["max_retries"]:
+                    error = "rate_limited" if err.status_code == 429 else "server_error"
+                    return tally.result(None, error)
+                self.sleep(self.writer_cfg["backoff_base_s"] * 2**n_retried)
+                n_retried += 1
                 continue
             except openai.APITimeoutError:
                 tally.latency_ms += (self.clock() - start) * 1000

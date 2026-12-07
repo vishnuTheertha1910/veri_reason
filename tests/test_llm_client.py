@@ -308,6 +308,43 @@ def test_timeout_is_passed_to_the_sdk():
     assert client.client.timeout == WRITER_CFG["timeout_s"]
 
 
+def server_error(status: int = 503) -> httpx.Response:
+    return httpx.Response(status, json={"error": {"message": "unavailable"}})
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_5xx_then_success_backs_off_once(status):
+    """A real Gemini 503 crashed a 400-letter run: transient 5xx are retried like 429."""
+    client, fake, _ = make_client([server_error(status), completion(json.dumps(GOOD_LETTER))])
+    result = client.generate(MESSAGES)
+    assert result.error is None
+    assert result.n_calls == 2
+    assert fake.sleeps == [1]
+
+
+def test_5xx_every_time_gives_server_error_after_max_retries():
+    client, fake, _ = make_client([server_error() for _ in range(5)])
+    result = client.generate(MESSAGES)
+    assert result.error == "server_error"
+    assert result.letter is None
+    assert result.n_calls == 5
+    assert fake.sleeps == [1, 2, 4, 8]
+
+
+def test_429_and_503_share_one_retry_count():
+    responses = [rate_limited(), server_error(), rate_limited(), server_error(), server_error()]
+    client, fake, _ = make_client(responses)
+    result = client.generate(MESSAGES)
+    assert result.error == "server_error"  # named after the last refusal
+    assert fake.sleeps == [1, 2, 4, 8]
+
+
+def test_other_5xx_is_raised():
+    client, _, _ = make_client([server_error(501)])
+    with pytest.raises(openai.InternalServerError):
+        client.generate(MESSAGES)
+
+
 def test_timeout_gives_timeout_without_retry():
     client, fake, _ = make_client([httpx.ReadTimeout("slow")])
     result = client.generate(MESSAGES)

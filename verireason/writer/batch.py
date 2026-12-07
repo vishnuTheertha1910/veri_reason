@@ -281,8 +281,8 @@ def generate_batch(
 
     Stops early, keeping everything written so far, when:
     - the daily request or token budget is reached (rerun the next day);
-    - the provider still answers 429 after every backoff (the result is NOT cached, so
-      that applicant is retried on the next run).
+    - the provider still answers 429 or 500/502/503/504 after every backoff (the result
+      is NOT cached, so that applicant is retried on the next run).
     Malformed and timed-out letters ARE cached: they are measured outcomes (Task 5.5
     malformed rate), and retrying them forever would spend quota on the hard cases.
     Returns the letters.jsonl path.
@@ -323,8 +323,14 @@ def generate_batch(
             check_no_local_id(w, reasons[applicant_id])
             cached_tokens_in = rows[-1]["tokens_in"] if rows else None
             result = client.generate(build_messages(w, max_words), cached_tokens_in)
-            if result.error == "rate_limited":
-                print(f"{writer}: still rate-limited after every backoff; stopped, rerun later")
+            # Still refused after every backoff: stop cleanly. The letter is NOT cached,
+            # so the next run retries this applicant; the cache stays as it is.
+            if result.error in ("rate_limited", "server_error"):
+                print(
+                    f"{writer}: provider still failing ({result.error}) after every backoff; "
+                    f"stopped cleanly with {len(rows)} letters cached. Rerun the same "
+                    "command later."
+                )
                 break
             row = make_row(applicant_id, letter_ref, partition, writer, settings, result)
             out.write(json.dumps(row, ensure_ascii=False) + "\n")

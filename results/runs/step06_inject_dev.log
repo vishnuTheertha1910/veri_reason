@@ -1,0 +1,24 @@
+{
+  "folder": "artifacts\\inject\\inject-v1-0b38b8b",
+  "split": "dev",
+  "templates_version": "inj-dev-1",
+  "n_sources": 105,
+  "n_sources_by_writer": {
+    "gemini": 5,
+    "groq": 100
+  },
+  "source_filter": "dev partition, passes the 8 rules (model check: offline, Colab)",
+  "n_per_type_target": 50,
+  "n_by_type": {
+    "sign_flip": 50,
+    "omitted_top_reason": 50,
+    "omitted_secondary_reason": 50,
+    "invented_reason": 50,
+    "protected_mention": 50,
+    "wrong_number": 50,
+    "disallowed_advice": 50,
+    "hedging": 50,
+    "causal_overclaim": 50
+  },
+  "complete": true
+}

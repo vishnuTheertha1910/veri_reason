@@ -1,0 +1,29 @@
+{
+  "what": "template letter of every rejected test applicant, all 8 rules (C12)",
+  "reasons_tag": "reasons-gated-v1-a4bde47",
+  "verifier_version": "v0",
+  "template_version": "tpl-1",
+  "n_applicants": 9226,
+  "n_failed": 0,
+  "failed_by_rule": {},
+  "examples": [],
+  "git_sha": "0b38b8b3aa2c736d379c741c0e56496cb5181b72",
+  "created_at": "2026-12-07T10:29:01+00:00"
+}
+{
+  "verifier_version": "v-prov",
+  "model_check": "skipped (--rules-only)",
+  "debug_only": "never reported as a result (BUILD_PLAN Task 6.5)",
+  "by_writer": {
+    "gemini": {
+      "n_letters": 5,
+      "n_failed": 0,
+      "failed_by_rule": {}
+    },
+    "groq": {
+      "n_letters": 106,
+      "n_failed": 0,
+      "failed_by_rule": {}
+    }
+  }
+}

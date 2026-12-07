@@ -1,0 +1,138 @@
+gemini: 5 cached, 395 to write, target n=400
+gemini: provider still failing (server_error) after every backoff; stopped cleanly with 5 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+
+real	0m39.930s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+== attempt 1 15:49
+gemini: 5 cached, 395 to write, target n=400
+  6/400 gemini-p1-177889 timeout finish=None tokens=0+0 latency_ms=92328.0 calls=5
+gemini: provider still failing (server_error) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 2 16:01
+gemini: 6 cached, 394 to write, target n=400
+gemini: provider still failing (server_error) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 3 16:13
+gemini: 6 cached, 394 to write, target n=400
+gemini: provider still failing (server_error) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 4 16:23
+Traceback (most recent call last):
+  File "D:\veri_reason\.venv\Lib\site-packages\httpx2\_transports\default.py", line 95, in map_httpcore_exceptions
+    yield
+  File "D:\veri_reason\.venv\Lib\site-packages\httpx2\_transports\default.py", line 246, in handle_request
+    resp = self._pool.handle_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpcore2\_sync\connection_pool.py", line 251, in handle_request
+    raise exc from None
+  File "D:\veri_reason\.venv\Lib\site-packages\httpcore2\_sync\connection_pool.py", line 233, in handle_request
+    response = connection.handle_request(pool_request.request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpcore2\_sync\connection.py", line 96, in handle_request
+    raise exc
+  File "D:\veri_reason\.venv\Lib\site-packages\httpcore2\_sync\connection.py", line 76, in handle_request
+    stream = self._connect(request)
+             ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpcore2\_sync\connection.py", line 119, in _connect
+    stream = self._network_backend.connect_tcp(**kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpcore2\_backends\sync.py", line 204, in connect_tcp
+    with map_exceptions(exc_map):
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\vishnu\AppData\Local\Programs\Python\Python312\Lib\contextlib.py", line 158, in __exit__
+    self.gen.throw(value)
+  File "D:\veri_reason\.venv\Lib\site-packages\httpcore2\_exceptions.py", line 16, in map_exceptions
+    raise to_exc(exc) from exc
+httpcore2.ConnectError: [Errno 11001] getaddrinfo failed
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\_base_client.py", line 1188, in request
+    response = self._send_request(
+               ^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\_client.py", line 211, in _send_request
+    return sync_send_request(self, request, stream=stream, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\lib\_client_auth.py", line 328, in sync_send_request
+    response = self._send_with_auth_retry(request, stream=stream, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\_client.py", line 197, in _send_with_auth_retry
+    return sync_send_with_auth_retry(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\lib\_client_auth.py", line 313, in sync_send_with_auth_retry
+    response = super(_owner, self)._send_request(request, stream=stream, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\_base_client.py", line 1109, in _send_request
+    return self._client.send(request, stream=stream, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpx2\_client.py", line 976, in send
+    response = self._send_handling_auth(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpx2\_client.py", line 1004, in _send_handling_auth
+    response = self._send_handling_redirects(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpx2\_client.py", line 1039, in _send_handling_redirects
+    response = self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpx2\_client.py", line 1072, in _send_single_request
+    response = transport.handle_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\httpx2\_transports\default.py", line 245, in handle_request
+    with map_httpcore_exceptions():
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\vishnu\AppData\Local\Programs\Python\Python312\Lib\contextlib.py", line 158, in __exit__
+    self.gen.throw(value)
+  File "D:\veri_reason\.venv\Lib\site-packages\httpx2\_transports\default.py", line 112, in map_httpcore_exceptions
+    raise mapped_exc(message) from exc
+httpx2.ConnectError: [Errno 11001] getaddrinfo failed
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "D:\veri_reason\verireason\writer\batch.py", line 462, in <module>
+    main()
+  File "D:\veri_reason\verireason\writer\batch.py", line 457, in main
+    path = generate_batch(current_reasons_path(cfg), args.writer, args.n, cfg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\verireason\writer\batch.py", line 325, in generate_batch
+    result = client.generate(build_messages(w, max_words), cached_tokens_in)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\verireason\writer\llm_client.py", line 285, in generate
+    completion = self.call_api(messages)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\verireason\writer\llm_client.py", line 212, in call_api
+    return self.client.chat.completions.create(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\_utils\_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\resources\chat\completions\completions.py", line 1611, in create
+    return self._post(
+           ^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\_base_client.py", line 1479, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\veri_reason\.venv\Lib\site-packages\openai\_base_client.py", line 1223, in request
+    raise APIConnectionError(request=request) from err
+openai.APIConnectionError: Connection error.
+gemini: 6 cached, 394 to write, target n=400
+cached 6
+== attempt 5 16:33
+gemini: 6 cached, 394 to write, target n=400
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 6 16:44
+gemini: 6 cached, 394 to write, target n=400
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6

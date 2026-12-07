@@ -1,0 +1,76 @@
+{
+  "gemini": {
+    "letters_tag": "p1-reasons-gated-v1-a4bde47",
+    "n_rows": 5,
+    "n_letters": 5,
+    "n_dev": 5,
+    "n_eval": 0,
+    "malformed_rate": 0.0,
+    "timeout_rate": 0.0,
+    "retry_rate": 0.0,
+    "n_truncated": 0,
+    "n_truncated_calls_total": 0,
+    "n_rows_tokens_estimated": 0,
+    "api_calls": 5,
+    "tokens_in_total": 2362,
+    "tokens_out_total": 829,
+    "tokens_per_row_mean": 638.2,
+    "latency_ms_p50": 12109.0,
+    "latency_ms_p95": 14228.4,
+    "wall_clock_days": 1,
+    "first_day_utc": "2026-12-07",
+    "last_day_utc": "2026-12-07",
+    "gen_settings": {
+      "model": "gemini-3.5-flash",
+      "temperature": 0.2,
+      "max_tokens": 1200,
+      "reasoning_effort": "low",
+      "system_prompt_sha256": "875db1a0da2ce3b1c695b05b575e0505e9a73dcf76feb2b48551ee87525e07fa"
+    },
+    "model_ids_reported": [
+      "gemini-3.5-flash"
+    ],
+    "prompt_version": [
+      "p1"
+    ],
+    "cost_actual_inr": 0.0,
+    "cost_list_price_inr_per_1000": null
+  },
+  "groq": {
+    "letters_tag": "p1-reasons-gated-v1-a4bde47",
+    "n_rows": 20,
+    "n_letters": 20,
+    "n_dev": 20,
+    "n_eval": 0,
+    "malformed_rate": 0.0,
+    "timeout_rate": 0.0,
+    "retry_rate": 0.1,
+    "n_truncated": 0,
+    "n_truncated_calls_total": 0,
+    "n_rows_tokens_estimated": 0,
+    "api_calls": 22,
+    "tokens_in_total": 11929,
+    "tokens_out_total": 6902,
+    "tokens_per_row_mean": 941.55,
+    "latency_ms_p50": 1359.5,
+    "latency_ms_p95": 1717.8500000000001,
+    "wall_clock_days": 1,
+    "first_day_utc": "2026-12-07",
+    "last_day_utc": "2026-12-07",
+    "gen_settings": {
+      "model": "openai/gpt-oss-120b",
+      "temperature": 0.2,
+      "max_tokens": 1200,
+      "reasoning_effort": "low",
+      "system_prompt_sha256": "875db1a0da2ce3b1c695b05b575e0505e9a73dcf76feb2b48551ee87525e07fa"
+    },
+    "model_ids_reported": [
+      "openai/gpt-oss-120b"
+    ],
+    "prompt_version": [
+      "p1"
+    ],
+    "cost_actual_inr": 0.0,
+    "cost_list_price_inr_per_1000": null
+  }
+}

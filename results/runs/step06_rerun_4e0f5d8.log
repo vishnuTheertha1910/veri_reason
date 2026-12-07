@@ -1,0 +1,125 @@
+== verify --all --rules-only
+{
+  "what": "template letter of every rejected test applicant, all 8 rules (C12)",
+  "reasons_tag": "reasons-gated-v1-a4bde47",
+  "verifier_version": "v0",
+  "lexicons": {
+    "taxonomy.yaml": {
+      "version": "tax-1.0",
+      "sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6"
+    },
+    "verifier_aliases.yaml": {
+      "version": "valias-1",
+      "sha256": "78400a4e3eb65e7f12699f9b627f733a12ee9f23919c3c31e9908618ea7121a3"
+    },
+    "protected_terms.yaml": {
+      "version": "prot-2",
+      "sha256": "d19f04add77732fa10f3910d23db65ac0f32a43f4d424ffa719900e320699084"
+    },
+    "verifier_cues.yaml": {
+      "version": "cues-2",
+      "sha256": "2aa4ec922d87eef957f5adab935ab09a69148300de6cd9c35f9a6c65b2693df3"
+    }
+  },
+  "template_version": "tpl-1",
+  "n_applicants": 9226,
+  "n_failed": 0,
+  "failed_by_rule": {},
+  "examples": [],
+  "git_sha": "4e0f5d8a50fa045aeba99421c43b2f3d91fed018",
+  "created_at": "2026-12-07T11:47:01+00:00"
+}
+{
+  "verifier_version": "v-prov",
+  "lexicons": {
+    "taxonomy.yaml": {
+      "version": "tax-1.0",
+      "sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6"
+    },
+    "verifier_aliases.yaml": {
+      "version": "valias-1",
+      "sha256": "78400a4e3eb65e7f12699f9b627f733a12ee9f23919c3c31e9908618ea7121a3"
+    },
+    "protected_terms.yaml": {
+      "version": "prot-2",
+      "sha256": "d19f04add77732fa10f3910d23db65ac0f32a43f4d424ffa719900e320699084"
+    },
+    "verifier_cues.yaml": {
+      "version": "cues-2",
+      "sha256": "2aa4ec922d87eef957f5adab935ab09a69148300de6cd9c35f9a6c65b2693df3"
+    }
+  },
+  "model_check": "skipped (--rules-only)",
+  "debug_only": "never reported as a result (BUILD_PLAN Task 6.5)",
+  "by_writer": {
+    "gemini": {
+      "n_letters": 5,
+      "n_failed": 0,
+      "failed_by_rule": {}
+    },
+    "groq": {
+      "n_letters": 106,
+      "n_failed": 0,
+      "failed_by_rule": {}
+    }
+  }
+}
+
+real	0m31.586s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+== inject --split dev
+{
+  "folder": "artifacts\\inject\\inject-v1-4e0f5d8",
+  "split": "dev",
+  "templates_version": "inj-dev-1",
+  "n_sources": 105,
+  "n_sources_by_writer": {
+    "gemini": 5,
+    "groq": 100
+  },
+  "source_filter": "dev partition, passes the 8 rules (model check: offline, Colab)",
+  "n_per_type_target": 50,
+  "n_by_type": {
+    "sign_flip": 50,
+    "omitted_top_reason": 50,
+    "omitted_secondary_reason": 49,
+    "invented_reason": 50,
+    "protected_mention": 50,
+    "wrong_number": 50,
+    "disallowed_advice": 50,
+    "hedging": 50,
+    "causal_overclaim": 50
+  },
+  "complete": false,
+  "n_by_mode": {
+    "delete": 99,
+    "in_place": 20,
+    "insert": 282,
+    "replace": 48
+  },
+  "lexicons": {
+    "taxonomy.yaml": {
+      "version": "tax-1.0",
+      "sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6"
+    },
+    "verifier_aliases.yaml": {
+      "version": "valias-1",
+      "sha256": "78400a4e3eb65e7f12699f9b627f733a12ee9f23919c3c31e9908618ea7121a3"
+    },
+    "protected_terms.yaml": {
+      "version": "prot-2",
+      "sha256": "d19f04add77732fa10f3910d23db65ac0f32a43f4d424ffa719900e320699084"
+    },
+    "verifier_cues.yaml": {
+      "version": "cues-2",
+      "sha256": "2aa4ec922d87eef957f5adab935ab09a69148300de6cd9c35f9a6c65b2693df3"
+    }
+  }
+}
+
+real	0m5.328s
+user	0m0.000s
+sys	0m0.000s
+exit 0

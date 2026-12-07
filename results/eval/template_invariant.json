@@ -1,0 +1,30 @@
+{
+  "what": "template letter of every rejected test applicant, all 8 rules (C12)",
+  "reasons_tag": "reasons-gated-v1-a4bde47",
+  "verifier_version": "v0",
+  "lexicons": {
+    "taxonomy.yaml": {
+      "version": "tax-1.0",
+      "sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6"
+    },
+    "verifier_aliases.yaml": {
+      "version": "valias-1",
+      "sha256": "78400a4e3eb65e7f12699f9b627f733a12ee9f23919c3c31e9908618ea7121a3"
+    },
+    "protected_terms.yaml": {
+      "version": "prot-2",
+      "sha256": "d19f04add77732fa10f3910d23db65ac0f32a43f4d424ffa719900e320699084"
+    },
+    "verifier_cues.yaml": {
+      "version": "cues-2",
+      "sha256": "2aa4ec922d87eef957f5adab935ab09a69148300de6cd9c35f9a6c65b2693df3"
+    }
+  },
+  "template_version": "tpl-1",
+  "n_applicants": 9226,
+  "n_failed": 0,
+  "failed_by_rule": {},
+  "examples": [],
+  "git_sha": "4e0f5d8a50fa045aeba99421c43b2f3d91fed018",
+  "created_at": "2026-12-07T11:47:01+00:00"
+}

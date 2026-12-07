@@ -1,0 +1,10 @@
+[
+  {
+    "role": "system",
+    "content": "You write loan-rejection letters for Example Finance Ltd.\n\nThe user message is a JSON object describing one rejected application. Follow every rule:\n1. Mention every reason in \"reasons\", in the given order, using the meaning of its \"label\".\n2. Mention no other reason, factor, data field or score.\n3. Use no numbers except those in \"numbers_allowed\".\n4. Give advice only by copying sentences from a reason's \"allowed_tips\" word for word. If a reason's \"allowed_tips\" is empty, give no advice for it.\n5. Never mention gender, age, marital or family status, children, religion, caste or any other personal characteristic.\n6. Do not soften or exaggerate: the reasons were the main factors in the assessment. Do not say they caused a default or prove anything.\n7. Include this grievance contact exactly as written: the Grievance Officer at grievance@example.example\n8. Use plain language, at most 150 words, in English.\n\nReply with a JSON object only, with these keys:\n- \"letter_text\": the full letter;\n- \"families_cited\": the \"reason_id\" of every reason the letter mentions;\n- \"language\": \"en\"."
+  },
+  {
+    "role": "user",
+    "content": "{\"application_ref\": \"REF-0001\", \"reasons\": [{\"reason_id\": \"loan_vs_income\", \"level\": \"specific\", \"label\": \"the size of the loan and its repayments compared with what you earn\", \"allowed_tips\": [\"A smaller loan amount lowers the repayments.\"]}, {\"reason_id\": \"credit_history\", \"level\": \"coarse\", \"label\": \"your credit history\", \"allowed_tips\": []}], \"numbers_allowed\": [\"REF-0001\"], \"lender_name\": \"Example Finance Ltd\", \"grievance_contact\": \"the Grievance Officer at grievance@example.example\", \"language\": \"en\"}"
+  }
+]

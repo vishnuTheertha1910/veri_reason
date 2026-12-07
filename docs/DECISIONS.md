@@ -47,6 +47,16 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-009: Step 5 review R1-02 and R1-06 (2026-12-07, Vishnu chose 1A, 2A)
+
+- **R1-02 → verifier-side fixes (A).** The writer prompt stays unchanged, so the letters already cached remain valid. Step 6 does three things:
+  - rule R5 ignores list markers at the start of a line ("1.", "2.", "-");
+  - rule R4 skips sentences that are a verbatim copy of an allowed tip;
+  - rule R1 reads family aliases from `configs/taxonomy.yaml`, not from the frozen reasons file. Aliases are added for `existing_debt` and `loan_vs_income` (the taxonomy file changes; the labels do not).
+- **R1-06 → 300 eval letters per writer (A).** The run is `--n 400`: 100 dev letters plus 300 eval letters per writer.
+
+---
+
 ## D-008: CR-02, writer reasoning tokens and synthetic letter refs (2026-12-07, approved by Vishnu)
 
 **Trigger.** In real Step 5 calls, both writer models (Groq `openai/gpt-oss-120b`, Gemini `gemini-3.5-flash`) used up the frozen `max_tokens = 400` on hidden reasoning, so neither returned a letter. Separately, the engine sent the Kaggle `SK_ID_CURR` to the providers, which violates §10.

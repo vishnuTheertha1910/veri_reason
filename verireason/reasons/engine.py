@@ -29,6 +29,7 @@ Run:  python -m verireason.reasons.engine --config configs/default.yaml         
 
 import argparse
 import json
+import secrets
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -293,8 +294,28 @@ def build_reasons(
     )
 
 
-def to_writer_input(r: Reasons, cfg: dict[str, Any]) -> WriterInput:
-    """The letter-safe view of r: reason wording and tips only, no PD and no SHAP."""
+def new_letter_ref() -> str:
+    """A fresh synthetic letter reference: 10 random digits (CR-02, ARCHITECTURE §10).
+
+    The writers are external free-tier APIs, so they must never see SK_ID_CURR or the
+    caller's request_ref. Digits only, so the letter's one allowed number looks like
+    before; 10 digits, so it cannot be mistaken for a 6-digit SK_ID_CURR. `secrets`,
+    not the seeded RNG, because the seeds are public and a seeded ref could be mapped
+    back to the applicant.
+    Stored-ref rule (C11): called ONLY by writer.batch.make_letter_refs and the service
+    request handler. Everyone else reads the stored ref; a fresh one elsewhere would
+    make verifier R5 fail every LLM letter.
+    """
+    return str(secrets.randbelow(9 * 10**9) + 10**9)
+
+
+def to_writer_input(r: Reasons, cfg: dict[str, Any], letter_ref: str) -> WriterInput:
+    """The letter-safe view of r: reason wording and tips only, no PD and no SHAP.
+
+    application_ref is the stored synthetic letter_ref, never r.request_ref (CR-02);
+    request_ref is replaced by letter_ref in numbers_allowed too, so the one number a
+    letter must quote is the synthetic one.
+    """
     reasons = []
     for stated in r.stated:
         reasons.append(
@@ -305,10 +326,13 @@ def to_writer_input(r: Reasons, cfg: dict[str, Any]) -> WriterInput:
                 allowed_tips=list(stated.allowed_tips),
             )
         )
+    numbers_allowed = []
+    for number in r.letter_numbers_allowed:
+        numbers_allowed.append(letter_ref if number == r.request_ref else number)
     return WriterInput(
-        application_ref=r.request_ref,
+        application_ref=letter_ref,
         reasons=reasons,
-        numbers_allowed=list(r.letter_numbers_allowed),
+        numbers_allowed=numbers_allowed,
         lender_name=cfg["letter"]["lender_name"],
         grievance_contact=cfg["letter"]["grievance_contact"],
         language="en",

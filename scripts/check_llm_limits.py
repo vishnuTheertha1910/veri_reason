@@ -16,15 +16,14 @@ Run (PowerShell):
 
 import argparse
 import json
-import os
 import sys
 import time
 
 import openai
-from dotenv import load_dotenv
 from openai import OpenAI
 
 from verireason.config import load_config
+from verireason.writer.llm_client import api_key_from_env, make_openai_client
 
 # A tiny schema: we only test that the provider accepts and honours json_schema.
 PING_SCHEMA = {
@@ -43,14 +42,21 @@ MESSAGES = [
 ]
 
 
-def call_once(client: OpenAI, model: str, response_format: dict, writer_cfg: dict) -> dict:
-    """Make one chat call and return what we want to record (no secrets in it)."""
+def call_once(
+    client: OpenAI, model: str, response_format: dict, writer_cfg: dict, provider_cfg: dict
+) -> dict:
+    """Make one chat call and return what we want to record (no secrets in it).
+
+    max_tokens and reasoning_effort come from the provider's config (CR-02): both
+    writer models reason first, and a smaller cap could end even this ping at "length".
+    """
     start = time.perf_counter()
     raw = client.chat.completions.with_raw_response.create(
         model=model,
         messages=MESSAGES,
         temperature=writer_cfg["temperature"],
-        max_tokens=writer_cfg["max_tokens"],
+        max_tokens=provider_cfg["max_tokens"],
+        reasoning_effort=provider_cfg["reasoning_effort"],
         response_format=response_format,
     )
     latency_ms = (time.perf_counter() - start) * 1000
@@ -87,17 +93,17 @@ def main() -> None:
     parser.add_argument("--config", default="configs/default.yaml")
     args = parser.parse_args()
 
-    load_dotenv()
     cfg = load_config(args.config)
     provider_cfg = cfg["writer"]["providers"][args.provider]
-    key_env = provider_cfg["key_env"]
-    api_key = os.environ.get(key_env)
-    if not api_key:
-        print(f"{key_env} is not set; put it in .env. No call made.")
+    # Shared with the writer (Step 5): .env wins over a stale environment variable.
+    try:
+        api_key = api_key_from_env(provider_cfg)
+    except RuntimeError as err:
+        print(f"{err}. No call made.")
         sys.exit(1)
 
-    # max_retries=0: a 429 here is information about the quota, not something to hide.
-    client = OpenAI(base_url=provider_cfg["base_url"], api_key=api_key, max_retries=0)
+    # max_retries=0 inside: a 429 here is information about the quota, not something to hide.
+    client = make_openai_client(provider_cfg, api_key)
     print(f"provider={args.provider} model={args.model} base_url={provider_cfg['base_url']}")
 
     attempts = [
@@ -106,7 +112,7 @@ def main() -> None:
     ]
     for mode, response_format in attempts:
         try:
-            result = call_once(client, args.model, response_format, cfg["writer"])
+            result = call_once(client, args.model, response_format, cfg["writer"], provider_cfg)
         except openai.APIStatusError as err:
             # Redact in case a provider ever echoes the key in its error body.
             message = err.message.replace(api_key, "***")

@@ -1,0 +1,30 @@
+# Template letter (ARCHITECTURE C12): the deterministic floor, used as the LLM fallback
+# and as the baseline. English only (language "en"; DEC-11 may add a language in Task 5.6).
+#
+# Placeholders in braces are filled from WriterInput: {application_ref}, {lender_name},
+# {grievance_contact}, {label}. Everything else is fixed text.
+#
+# Wording rules, so that the template passes the Step 6 verifier rules by construction:
+#   - no digits and no numbering: the only number in the letter is the application
+#     reference, which is in numbers_allowed (rule R5);
+#   - no advice cue ("you can", "consider", "to improve", ...) outside the copied tips (R6);
+#   - no polarity cue ("good", "strong", "positive", ...) next to a reason (R4);
+#   - no protected word ("age", "single", "old", ...) (R3).
+# Changing any sentence here changes every template letter: bump `version`.
+
+version: "tpl-1"
+
+greeting: "Dear Applicant,"
+# The fixed sentences are kept short: with the 3 wordiest reasons and their tips the
+# letter must still fit writer.max_words (tests/test_template.py worst case).
+decision: >-
+  {lender_name} is unable to approve your application, reference {application_ref},
+  at this time.
+reasons_intro_one: "The main factor in our assessment was:"
+reasons_intro_many: "The main factors in our assessment were:"
+reason_line: "- {label}."
+tips_intro: "Steps that may help a future application:"
+tip_line: "- {tip}"
+grievance: "To ask about or challenge this decision, please contact {grievance_contact}."
+closing: "Yours sincerely,"
+signature: "{lender_name}"

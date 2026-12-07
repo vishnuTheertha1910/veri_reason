@@ -136,27 +136,41 @@ stability:                       # ARCHITECTURE §5.3
 
 writer:                          # ARCHITECTURE C13 and §6.1, DEC-08 = B
   temperature: 0.2
-  max_tokens: 400
   max_words: 150
-  max_retries: 4                 # backoff 1, 2, 4, 8 s
-  timeout_s: null                # set in Task 5.2
+  max_retries: 4                 # 429 retries; waits backoff_base_s * 2**i = 1, 2, 4, 8 s
+  backoff_base_s: 1
+  # Task 0.5 measured 0.8 s (Groq) and 3 s (Gemini 3.5 Flash); 60 s leaves a wide margin
+  # but stops a stuck call (gemini-3.8-flash once took 307 s, which is why it is not used).
+  timeout_s: 60
+  template_path: configs/letter_template.yaml
+  # Limits marked PENDING are conservative placeholders, NOT measured values: Vishnu
+  # reads the real ones from the provider console (feeds DEC-15). null = not enforced.
+  # max_tokens / reasoning_effort are per provider (CR-02, D-008): both models reason
+  # before answering and the reasoning counts against max_tokens (400 gave no letter).
+  # max_tokens is a cost cap, not the word limit; it may change only by the D-008
+  # headroom rule (at most 2,400 without a new CR).
   providers:
     gemini:
       base_url: https://generativelanguage.googleapis.com/v1beta/openai/
       key_env: GEMINI_API_KEY
-      model: null                # exact ID recorded in Task 0.5 (AI Studio)
-      rpm: null                  # measured in Task 0.5
-      rpd: null
-      tpm: null
-      tpd: null
+      model: gemini-3.5-flash    # Task 0.5: 200, json_schema accepted, 2,951 ms
+      max_tokens: 1200
+      # Two 60 s timeouts on 2026-12-07 were transient (3 later calls at low: stop, < 3.3 s).
+      reasoning_effort: low
+      rpm: 5                     # PENDING (AI Studio rate-limit page)
+      rpd: 20                    # PENDING (AI Studio); BUILD_PLAN §2.1 community figure
+      tpm: null                  # PENDING (AI Studio)
+      tpd: null                  # Gemini publishes no per-day token cap; RPD binds
     groq:
       base_url: https://api.groq.com/openai/v1
       key_env: GROQ_API_KEY
-      model: null                # production model ID recorded in Task 0.5 (Groq console)
-      rpm: null                  # measured in Task 0.5
-      rpd: null
-      tpm: null
-      tpd: null
+      model: openai/gpt-oss-120b # Task 0.5: 200, json_schema accepted, 844 ms
+      max_tokens: 1200           # one letter at low effort used 481 output tokens
+      reasoning_effort: low
+      rpm: 20                    # PENDING (Groq console limits page)
+      rpd: 1000                  # Task 0.5 header x-ratelimit-limit-requests
+      tpm: 8000                  # Task 0.5 header x-ratelimit-limit-tokens
+      tpd: 100000                # PENDING (Groq console); not in the headers
 
 verifier:                        # ARCHITECTURE §6.2-6.3, DEC-09 = C
   version: v0                    # bumped when theta is frozen (Task 7.1)
@@ -171,8 +185,9 @@ inject:                          # ARCHITECTURE §6.4, DEC-10 = A
   n_per_type_test: 50
 
 eval:                            # ARCHITECTURE §7, BUILD_PLAN §2.1
-  default_writer: null           # set after DEC-15 (right after Task 0.5)
+  default_writer: null           # PENDING DEC-15 (needs the console limits)
   dev_partition_size: 100
+  partition_seed: 4205           # own stream for the letter sample order (Task 5.3)
   n_letters_target: 1000
   n_letters_floor: 300
   auc_bootstrap: 1000

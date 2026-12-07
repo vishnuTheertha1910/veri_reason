@@ -26,6 +26,7 @@ from verireason.reasons.engine import (
     assemble_reasons,
     build_reasons,
     load_bundle,
+    new_letter_ref,
     run_engine,
     stated_reasons,
     to_writer_input,
@@ -187,11 +188,12 @@ def test_writer_input_keeps_wording_and_drops_every_number(bundle_and_rows, tax,
     pd_values = predict_pd(bundle.booster, X)
     x = X[pd_values >= bundle.threshold].iloc[[0]]
     reasons = build_reasons("ref-9", "9", x, bundle, tax, cfg)
-    writer_input = to_writer_input(reasons, cfg)
-    assert writer_input.application_ref == "ref-9"
+    writer_input = to_writer_input(reasons, cfg, "4821937065")
+    # The writer sees the stored synthetic letter_ref, never request_ref (CR-02).
+    assert writer_input.application_ref == "4821937065"
     # The reference is the one number a letter must quote (Step 3 review R2-02).
     assert reasons.letter_numbers_allowed == ["ref-9"]
-    assert writer_input.numbers_allowed == ["ref-9"]
+    assert writer_input.numbers_allowed == ["4821937065"]
     assert [r.reason_id for r in writer_input.reasons] == [s.reason_id for s in reasons.stated]
     assert [r.label for r in writer_input.reasons] == [s.label_en for s in reasons.stated]
     tips = [r.allowed_tips for r in writer_input.reasons]
@@ -202,6 +204,23 @@ def test_writer_input_keeps_wording_and_drops_every_number(bundle_and_rows, tax,
     dumped = json.dumps(writer_input.model_dump())
     assert str(reasons.stated[0].family_shap) not in dumped
     assert "family_shap" not in dumped and '"pd"' not in dumped
+
+
+def test_writer_input_holds_neither_request_ref_nor_applicant_id(bundle_and_rows, tax, cfg):
+    """CR-02 / §10: non-digit ids, so 10 random digits cannot match them by chance."""
+    bundle, X = bundle_and_rows
+    pd_values = predict_pd(bundle.booster, X)
+    x = X[pd_values >= bundle.threshold].iloc[[0]]
+    reasons = build_reasons("req-ref-x", "app-7", x, bundle, tax, cfg)
+    dumped = to_writer_input(reasons, cfg, new_letter_ref()).model_dump_json()
+    assert "req-ref-x" not in dumped
+    assert "app-7" not in dumped
+
+
+def test_new_letter_ref_is_ten_digits():
+    refs = [new_letter_ref() for _ in range(200)]
+    assert all(len(ref) == 10 and ref.isdigit() for ref in refs)
+    assert len(set(refs)) > 1
 
 
 # --- batch run, end to end on the synthetic processed tables -------------------------------

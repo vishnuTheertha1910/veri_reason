@@ -8,7 +8,7 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | Architecture version | v1.0 (frozen; content = v0.4.1) |
 | Architecture frozen | yes, 2026-12-03 |
 | Architecture review round | 4 |
-| Current build step | Step 4 (next). Steps 0–3: code APPROVED, DONE-PENDING-COLAB (no real data yet). Step 3 MINORs R2-01 (hash literal test) and R2-02 (allowed-numbers assert) to be added at the start of Step 4 |
+| Current build step | Step 4 code APPROVED (R3); real Rashomon run next, then Step 5 (load gated reasons from CURRENT.json["reasons_gated"]). Earlier: Step 4 (next). Steps 0–3: code APPROVED, DONE-PENDING-COLAB (no real data yet). Step 3 MINORs R2-01 (hash literal test) and R2-02 (allowed-numbers assert) to be added at the start of Step 4 |
 | Step review round | Step 1: 3 (APPROVED; 3 MINOR open). Step 2: 2 (APPROVED; R2-01 MINOR: 2 boundary tests missing; R2-02 note for Step 6: "your income" in loan-size letters is an income_level alias) |
 | Mode | BUILD-FIRST (D-002, 2026-12-04): no teaching or `next` gate until Step 10; resume with prompts/04-build-all.md |
 | Teacher checkpoint | deferred to Phase C. step-00 lesson written, not answered. 00-architecture: PASS with gap |
@@ -37,12 +37,14 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | 2026-12-04 | Step 1 built (data load, EDA, features, 14 aggregates, split, XGBoost grid, policy). Review R1 and R2 CHANGES_REQUIRED, R3 APPROVED. 83 tests, ruff clean. D-003 and D-004 recorded. All real-data numbers pending the Kaggle download (P3). |
 | 2026-12-04 | Step 2 built (taxonomy: 132 features → 13 families; proxy audit; recoverability). Review R1 CHANGES_REQUIRED (1 BLOCKER: rare protected classes), R2 APPROVED. 135 tests. Education unsayable by default (Vishnu to confirm). Sign-off (a)(b)(c) pending Vishnu. |
 | 2026-12-05 | Step 3 built (SHAP family grouping with additivity guard, schemas with provenance, ungated engine, unsayable audit). Builder hit the usage limit once; resumed with files verified. Review R1 CHANGES_REQUIRED (2 MAJOR), R2 APPROVED. 168 tests. Stray reviewer backup `tmp_e.bak` in the Git install root, for Vishnu to delete. |
+| 2026-12-05 | Step 4 built; review R1 CHANGES_REQUIRED (2 MAJOR, incl. R1-01 bootstrap CI method = DECISION for Vishnu, unanswered). Session ended mid-fix: Step 4 builder fixes R1-02..R1-07 not confirmed. |
+| 2026-12-05 | Kaggle data downloaded locally. Real runs on Vishnu's PC: `data.load` (rows: application 307,511; bureau 1,716,428; previous 1,670,214; installments 13,605,401; peak RSS 3,595.8 MB; 11.6 s; log results/runs/step01_load.log) and `data.eda` (target_rate 0.0807; DAYS_EMPLOYED anomaly 55,374; split check peak 2,849.5 MiB; log results/runs/step01_eda.log). **D-004 trigger fired:** false underpaid share 0.9975, underpaid Spearman 0.102 (late Spearman 0.999). Change request CR-01 started (architect). Features/training paused until CR-01 is decided. |
 
 ## Run queue (things only Vishnu can do)
 | # | Item | For | Status |
 |---|---|---|---|
 | P2 | Kaggle rules clause | Step 0 | open |
-| P3 | Kaggle token in `.env`, run the download twice, paste outputs and MANIFEST.json | Step 0 → blocks Step 1 full run | open |
+| P3 | Kaggle token in `.env`, run the download twice, paste outputs and MANIFEST.json | Step 0 → blocks Step 1 full run | DONE 2026-12-05 (run locally; 5 files sha256 verified on rerun). Vishnu must rotate the token: it was shown in a tool output |
 | P4 | New Groq key and Gemini key in `.env`; console limits; run `scripts\check_llm_limits.py` | Step 0 → DEC-15, Step 5 | open |
 | P5 | GitHub repo created; push; CI result | Step 0 | open |
 | P6 | Run notebooks/00_colab_setup.ipynb on Colab, paste Python version, RAM and pytest | Step 0 | open |

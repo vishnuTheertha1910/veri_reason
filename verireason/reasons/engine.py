@@ -12,12 +12,19 @@ Rules (ARCHITECTURE §5.2-5.4), applied to the reference model's family SHAP:
   label and never with tips (the taxonomy guarantees opaque families have no tips);
 - if no family is positive, the letter states the single generic reason.
 
-Step 3 is UNGATED: every stated reason is "specific" with stability=None. The stability
-gate (Task 4.4) later decides specific / coarse / generic. Provenance records this as
-tau = 0.0 and n_models = 1: with tau = 0 every top-k family passes the gate, which is
-exactly the ungated behaviour.
+Two modes:
+- UNGATED (Step 3, a bundle without a Rashomon set): every stated reason is "specific"
+  with stability=None. Provenance records tau = 0.0, n_models = 1 and set "none": with
+  tau = 0 every top-k family passes the gate, which is exactly the ungated behaviour.
+- GATED (Task 4.4, a bundle with the Rashomon members): the stability gate
+  (reasons/gate.py) decides specific / coarse / generic, and provenance records the real
+  set tag, its size and tau. A single applicant (the service) gets P computed LIVE from
+  every member; the batch reads P from the SHAP the study already computed
+  (family_shap.npy). Both use stability.member_family_shap and inclusion_prob, so they
+  agree (tested on 200 applicants).
 
-Run:  python -m verireason.reasons.engine --config configs/default.yaml
+Run:  python -m verireason.reasons.engine --config configs/default.yaml           (ungated)
+      python -m verireason.reasons.engine --gated --config configs/default.yaml   (gated)
 """
 
 import argparse
@@ -44,7 +51,9 @@ from verireason.config import load_config
 from verireason.data.features import processed_dir
 from verireason.data.load import peak_rss_mb
 from verireason.model.policy import decide
+from verireason.model.rashomon import load_set, require_checkpoint_4a
 from verireason.model.train import load_split_matrices, predict_pd
+from verireason.reasons.gate import apply_gate, generic_reason
 from verireason.reasons.shap_groups import (
     check_additivity,
     feature_contribs,
@@ -52,13 +61,29 @@ from verireason.reasons.shap_groups import (
     predict_margin,
     ranked_positive,
 )
+from verireason.reasons.stability import (
+    group_inclusion_prob,
+    inclusion_prob,
+    member_family_shap,
+)
 from verireason.reasons.taxonomy import Taxonomy, family_index, load_taxonomy
 from verireason.service.schemas import Provenance, Reasons, StatedReason, WriterInput, WriterReason
 
-GENERIC_ID = "generic"
 UNGATED_TAU = 0.0  # every top-k family "passes"; see the module docstring
 UNGATED_N_MODELS = 1  # only the reference model
 NO_RASHOMON_SET = "none"
+
+
+@dataclass(frozen=True)
+class RashomonMembers:
+    """The Rashomon set's member models, loaded once for live gating (Task 4.4).
+
+    boosters are in set.json member order and include the reference model (P includes
+    it, §5.3); set_version is the run's artefact tag, recorded in provenance.
+    """
+
+    boosters: list[xgb.Booster]
+    set_version: str
 
 
 @dataclass(frozen=True)
@@ -77,13 +102,16 @@ class ModelBundle:
     feature_schema_version: str
     tax: Taxonomy
     taxonomy_sha256: str  # sha256 of the file `tax` was loaded from
+    rashomon: RashomonMembers | None = None  # None = ungated (Step 3 behaviour)
 
 
-def load_bundle(cfg: dict[str, Any], taxonomy_path: str | Path) -> ModelBundle:
+def load_bundle(cfg: dict[str, Any], taxonomy_path: str | Path, gated: bool = False) -> ModelBundle:
     """Load the current reference model and its threshold from results/model/baseline.json.
 
     The threshold must come from the same model: a threshold fitted on another model's PD
     would reject the wrong share of applicants, so a tag mismatch raises ValueError.
+    gated=True also loads the Rashomon members, after checking that the set passed
+    CHECKPOINT 4-A and was built around this same reference model.
     """
     artifact_dir = Path(cfg["paths"]["artifact_dir"])
     current = json.loads((artifact_dir / "CURRENT.json").read_text(encoding="utf-8"))
@@ -97,6 +125,16 @@ def load_bundle(cfg: dict[str, Any], taxonomy_path: str | Path) -> ModelBundle:
             f"baseline.json is for model {policy['model_tag']}, but the current model is "
             f"{tag}: run python -m verireason.model.policy first"
         )
+    rashomon = None
+    if gated:
+        set_folder, set_record, _ = load_set(cfg)
+        require_checkpoint_4a(set_record)
+        if set_record["ref_model"] != tag:
+            raise ValueError(f"Rashomon set {set_folder.name} was built for another model")
+        boosters = [
+            xgb.Booster(model_file=set_folder / f"model_{m:03d}.ubj") for m in set_record["members"]
+        ]
+        rashomon = RashomonMembers(boosters=boosters, set_version=set_folder.name)
     return ModelBundle(
         booster=xgb.Booster(model_file=folder / "model.ubj"),
         threshold=float(policy["threshold"]),
@@ -105,26 +143,7 @@ def load_bundle(cfg: dict[str, Any], taxonomy_path: str | Path) -> ModelBundle:
         feature_schema_version=str(manifest["feature_schema_version"]),
         tax=load_taxonomy(taxonomy_path),
         taxonomy_sha256=sha256_file(Path(taxonomy_path)),
-    )
-
-
-def generic_reason(tax: Taxonomy) -> StatedReason:
-    """The single fallback reason when no family pushed towards default.
-
-    It was not ranked by the model, so ref_rank is 0 and family_shap 0.0 (C11 ranks
-    start at 1), and source_family is "generic".
-    """
-    return StatedReason(
-        reason_id=GENERIC_ID,
-        level="generic",
-        source_family=GENERIC_ID,
-        ref_rank=0,
-        family_shap=0.0,
-        stability=None,
-        group_stability=None,
-        label_en=tax.generic.label_en,
-        allowed_tips=[],
-        aliases=list(tax.generic.aliases),
+        rashomon=rashomon,
     )
 
 
@@ -171,6 +190,8 @@ def assemble_reasons(
     tax: Taxonomy,
     cfg: dict[str, Any],
     created_at: str,
+    P_row: np.ndarray | None = None,
+    Pg_row: np.ndarray | None = None,
 ) -> Reasons:
     """Build the Reasons record from one rejected applicant's already computed SHAP.
 
@@ -178,16 +199,27 @@ def assemble_reasons(
     in one call), so both produce identical records.
     `tax` must be bundle.tax: provenance certifies bundle.taxonomy_sha256, which would
     not describe the wording of a different Taxonomy object (review R1-05).
+    With a gated bundle, P_row (float[K]) and Pg_row (float[G]) are this applicant's
+    inclusion probabilities and the gate decides the wording; otherwise they must be None.
     """
     if tax is not bundle.tax:
         raise ValueError("tax must be bundle.tax, the taxonomy whose hash provenance records")
     k = cfg["stability"]["top_k"]
+    if bundle.rashomon is None:
+        if P_row is not None or Pg_row is not None:
+            raise ValueError("P given for an ungated bundle: load_bundle(..., gated=True)")
+        stated, dropped = stated_reasons(F_row, tax, k), []  # nothing dropped without a gate
+        set_version, n_models, tau = NO_RASHOMON_SET, UNGATED_N_MODELS, UNGATED_TAU
+    else:
+        tau = cfg["stability"]["tau"]
+        stated, dropped = apply_gate(F_row, P_row, Pg_row, tax, tau, k)
+        set_version, n_models = bundle.rashomon.set_version, len(bundle.rashomon.boosters)
     provenance = Provenance(
         model_version=bundle.model_version,
         model_sha256=bundle.model_sha256,
-        rashomon_set_version=NO_RASHOMON_SET,
-        n_models=UNGATED_N_MODELS,
-        tau=UNGATED_TAU,
+        rashomon_set_version=set_version,
+        n_models=n_models,
+        tau=tau,
         top_k=k,
         taxonomy_version=tax.version,
         taxonomy_sha256=bundle.taxonomy_sha256,
@@ -203,8 +235,8 @@ def assemble_reasons(
         decision="reject",
         pd=float(pd_value),
         threshold=bundle.threshold,
-        stated=stated_reasons(F_row, tax, k),
-        dropped_unstable=[],  # nothing is dropped before the gate exists
+        stated=stated,
+        dropped_unstable=dropped,
         letter_numbers_allowed=[request_ref],  # the application reference
         provenance=provenance,
     )
@@ -228,6 +260,8 @@ def build_reasons(
     x is a 1-row frame that has already passed apply_schema. The additivity check runs
     here too, so a reason set that does not add up to the model's score is never
     returned (ShapAdditivityError instead; the service turns it into a generic letter).
+    With a gated bundle, P and Pg are computed live from every Rashomon member (M
+    pred_contribs calls on one row).
     """
     if len(x) != 1:
         raise ValueError(f"build_reasons takes one applicant, got {len(x)} rows")
@@ -236,9 +270,26 @@ def build_reasons(
         return None
     contribs = feature_contribs(bundle.booster, x)
     F, bias = group_to_families(contribs, list(x.columns), tax)
-    check_additivity(F, bias, predict_margin(bundle.booster, x), cfg["shap"]["additivity_tol"])
+    tol = cfg["shap"]["additivity_tol"]
+    check_additivity(F, bias, predict_margin(bundle.booster, x), tol)
+    P_row = Pg_row = None
+    if bundle.rashomon is not None:
+        k = cfg["stability"]["top_k"]
+        F_members = member_family_shap(bundle.rashomon.boosters, x, tax, tol)  # [M, 1, K]
+        P_row = inclusion_prob(F_members, k)[0]
+        Pg_row = group_inclusion_prob(F_members, k, tax)[0]
     return assemble_reasons(
-        request_ref, applicant_id, pd_values[0], F[0], contribs[0], bundle, tax, cfg, now_utc()
+        request_ref,
+        applicant_id,
+        pd_values[0],
+        F[0],
+        contribs[0],
+        bundle,
+        tax,
+        cfg,
+        now_utc(),
+        P_row,
+        Pg_row,
     )
 
 
@@ -264,16 +315,43 @@ def to_writer_input(r: Reasons, cfg: dict[str, Any]) -> WriterInput:
     )
 
 
-def run_engine(cfg: dict[str, Any], taxonomy_path: str | Path) -> dict[str, Any]:
+def precomputed_gate_inputs(
+    cfg: dict[str, Any], bundle: ModelBundle, applicant_ids: pd.Index
+) -> tuple[np.ndarray, np.ndarray]:
+    """(P float[n_rej, K], Pg float[n_rej, G]) from the study's family_shap.npy (Task 4.2).
+
+    The study's rows must be these applicants in this order, and its families must come
+    from this taxonomy file: otherwise P would belong to other people or other families.
+    """
+    folder, set_record, candidates = load_set(cfg)
+    shap_stats = json.loads((folder / "shap.json").read_text(encoding="utf-8"))
+    if shap_stats["taxonomy_sha256"] != bundle.taxonomy_sha256:
+        raise ValueError("the stability SHAP used another taxonomy: rerun --compute-shap")
+    study_ids = np.load(folder / "applicant_ids.npy", allow_pickle=False)
+    if not np.array_equal(study_ids, applicant_ids.to_numpy()):
+        raise ValueError("the stability SHAP covers other applicants: rerun --compute-shap")
+    model_ids = candidates["model_id"].tolist()
+    positions = [model_ids.index(m) for m in set_record["members"]]
+    F_members = np.load(folder / "family_shap.npy")[positions]
+    k = cfg["stability"]["top_k"]
+    return inclusion_prob(F_members, k), group_inclusion_prob(F_members, k, bundle.tax)
+
+
+def run_engine(
+    cfg: dict[str, Any], taxonomy_path: str | Path, gated: bool = False
+) -> dict[str, Any]:
     """Reasons for every rejected TEST applicant, written to artifacts/reasons/<tag>/.
 
+    The folder is artifacts/reasons/reasons-v<n>-<git7>/ (ungated, CURRENT key "reasons")
+    or reasons-gated-v<n>-<git7>/ (gated, CURRENT key "reasons_gated"; Step 5 reads this).
     Writes reasons.jsonl (one Reasons per line), contribs_ref.npy (float32[n_rej, p+1];
     row i belongs to line i) and manifest.json (with the feature order of contribs).
     SHAP is computed for all rejected applicants in one call; the additivity check covers
-    every row and stops the run if any row fails. Returns the run statistics.
+    every row and stops the run if any row fails. gated=True applies the stability gate
+    with P precomputed by the study. Returns the run statistics.
     """
     start = time.perf_counter()
-    bundle = load_bundle(cfg, taxonomy_path)
+    bundle = load_bundle(cfg, taxonomy_path, gated=gated)
     tax = bundle.tax
     X_test, _ = load_split_matrices(cfg)["test"]
 
@@ -287,8 +365,13 @@ def run_engine(cfg: dict[str, Any], taxonomy_path: str | Path) -> dict[str, Any]
     F, bias = group_to_families(contribs, feature_names, tax)
     margin = predict_margin(bundle.booster, X_rej)
     max_error = check_additivity(F, bias, margin, cfg["shap"]["additivity_tol"])
+    if gated:
+        P, Pg = precomputed_gate_inputs(cfg, bundle, X_rej.index)
 
-    tag = make_tag("reasons", cfg["reasons"]["version"])
+    # Gated and ungated runs get their own tag and CURRENT.json key, so neither can
+    # overwrite the other and a tag always names one kind of content (review R1-05).
+    kind = "reasons-gated" if gated else "reasons"
+    tag = make_tag(kind, cfg["reasons"]["version"])
     folder = Path(cfg["paths"]["artifact_dir"]) / "reasons" / tag
     folder.mkdir(parents=True, exist_ok=True)
     np.save(folder / "contribs_ref.npy", contribs)
@@ -296,13 +379,28 @@ def run_engine(cfg: dict[str, Any], taxonomy_path: str | Path) -> dict[str, Any]
     created_at = now_utc()  # one timestamp for the whole batch
     n_stated = np.zeros(cfg["stability"]["top_k"] + 1, dtype=int)  # index = number of reasons
     n_generic = 0
+    n_levels = {"specific": 0, "coarse": 0, "generic": 0}
     with open(folder / "reasons.jsonl", "w", encoding="utf-8") as out:
         for row, applicant in enumerate(X_rej.index):
             ref = str(applicant)
+            P_row = P[row] if gated else None
+            Pg_row = Pg[row] if gated else None
             reasons = assemble_reasons(
-                ref, ref, pd_rej[row], F[row], contribs[row], bundle, tax, cfg, created_at
+                ref,
+                ref,
+                pd_rej[row],
+                F[row],
+                contribs[row],
+                bundle,
+                tax,
+                cfg,
+                created_at,
+                P_row,
+                Pg_row,
             )
             out.write(reasons.model_dump_json() + "\n")
+            for stated in reasons.stated:
+                n_levels[stated.level] += 1
             if reasons.stated[0].level == "generic":
                 n_generic += 1
             else:
@@ -316,6 +414,9 @@ def run_engine(cfg: dict[str, Any], taxonomy_path: str | Path) -> dict[str, Any]
         "additivity_tol": cfg["shap"]["additivity_tol"],
         "n_generic_only": n_generic,
         "n_with_k_reasons": {str(k): int(n) for k, n in enumerate(n_stated) if k > 0},
+        "gated": gated,
+        "rashomon_set_version": bundle.rashomon.set_version if gated else NO_RASHOMON_SET,
+        "n_reasons_by_level": n_levels,
         "model_version": bundle.model_version,
         "taxonomy_version": tax.version,
         "runtime_seconds": round(time.perf_counter() - start, 1),
@@ -330,17 +431,23 @@ def run_engine(cfg: dict[str, Any], taxonomy_path: str | Path) -> dict[str, Any]
         "splits.parquet": processed_dir(cfg) / "splits.parquet",
         "feature_schema.json": processed_dir(cfg) / "feature_schema.json",
     }
+    if gated:  # the gate's inputs: which models voted, and the votes they cast
+        set_folder, _, _ = load_set(cfg)
+        inputs["set.json"] = set_folder / "set.json"
+        inputs["family_shap.npy"] = set_folder / "family_shap.npy"
     write_manifest(folder, cfg, inputs, {**stats, "feature_names": feature_names})
-    update_current(cfg, "reasons", tag)
+    update_current(cfg, kind.replace("-", "_"), tag)  # "reasons" or "reasons_gated"
     return {"tag": tag, **stats}
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Ungated reasons for rejected test applicants.")
+    parser = argparse.ArgumentParser(description="Reasons for rejected test applicants.")
     parser.add_argument("--config", default="configs/default.yaml")
     parser.add_argument("--taxonomy", default="configs/taxonomy.yaml")
+    parser.add_argument("--gated", action="store_true", help="apply the stability gate (Step 4)")
     args = parser.parse_args()
-    print(json.dumps(run_engine(load_config(args.config), args.taxonomy), indent=2))
+    stats = run_engine(load_config(args.config), args.taxonomy, gated=args.gated)
+    print(json.dumps(stats, indent=2))
 
 
 if __name__ == "__main__":

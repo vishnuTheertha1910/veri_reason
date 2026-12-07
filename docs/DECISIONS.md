@@ -47,6 +47,16 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-006: Member-bootstrap CI reporting (2026-12-05, Step 4 review R1-01, Vishnu chose B)
+
+The frozen percentile CI stays as specified: resample all M models, the reference included, with the reference's top-k mask held fixed. On top of it:
+- The **verdict interval** is the hull, [min(U_lo, U), max(U_hi, U)]. That way the point estimate always lies inside its own interval.
+- `summary.json` and the τ and ε tables also report the **bootstrap mean** and the **bias** (mean − U).
+
+**Reason.** On synthetic data the percentile CI can sit off-centre, and at τ = 1.0 U fell outside its own CI. BCa is undefined at τ = 1.0, and the basic interval can exceed 1. The method was fixed before any real stability run, which keeps the pre-registered test in §1.4 honest.
+
+---
+
 ## D-005: CR-01, installment aggregates computed per instalment (2026-12-05, approved by Vishnu)
 
 **Trigger.** D-004's rule fired on the real-data EDA run. 99.75% of per-row "underpaid" flags were false, and the Spearman correlation of the underpaid share was 0.102.

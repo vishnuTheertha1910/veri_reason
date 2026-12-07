@@ -108,3 +108,72 @@ Runtime and peak RSS of the run: PENDING REAL RUN.
 | family | sayable | n top-1 | % top-1 |
 |---|---|---|---|
 | PENDING REAL RUN | | | |
+
+---
+
+## Stability of reasons (Step 4: ARCHITECTURE C8-C10, §1.4, §4.5, §5.3; objective O4)
+
+**Status: PENDING REAL RUN** (`notebooks/05_rashomon.ipynb`, i.e. `python -m verireason.model.rashomon`, then `python -m verireason.reasons.stability --compute-shap`, `python -m verireason.reasons.stability`, `python -m verireason.reasons.engine --gated` and `python -m verireason.reasons.stability --sweep`, each with `--config configs/default.yaml`). Source files: `artifacts/rashomon/<tag>/set.json`, `candidates.csv` (copy: `results/stability/rashomon_set.csv`), `shap.json`; `results/stability/summary.json`, `family_instability.csv`, `tau_tradeoff.csv/.png`, `eps_sensitivity.csv`, `grid_sensitivity.json`. Report: `docs/steps/step-04-report.md`.
+
+### What the model set is
+This is a **retraining-variation set; a lower bound**. Every model uses the reference model's tuned recipe and differs only in its random draws: the seed, `subsample` ~ U[0.7, 0.9] and `colsample_bytree` ~ U[c − 0.1, c + 0.1] (DEC-06 = B). Different hyperparameters or model families would be at least as different, so the instability below is a lower bound on the instability across all near-equally-accurate models. The tuning-grid sensitivity (Table 11) adds models with other hyperparameters.
+
+- Selection (DEC-05): keep every candidate with validation AUC ≥ best − ε, ε = 0.005. Candidate 0 is the deployed reference model itself.
+- P[i, f] = the share of the set's models (the reference included) that put family f in applicant i's top-3 positive families. A model counts whether or not it would itself reject applicant i; whether it would reject is reported separately (multiplicity).
+- "Unstable" means P < τ (τ = 0.8; P = τ is stable). It means an equally good model would rank the reason differently. **It does not mean the reason is false.**
+- The CIs are a 95% percentile bootstrap over the **models** (1,000 resamples), not a Wilson interval over applicants (R1-02): the reference's top-3 mask is fixed; all M models, the reference included, are resampled.
+- **Interval rule (D-006, fixed before any real run):** the percentile CI is reported as is. The **verdict interval** is the hull [min(U_lo, U), max(U_hi, U)], so the point estimate is always inside it. The bootstrap mean and bias (mean − U) are reported next to it. The same applies to U1.
+
+### Table 8: the set (CHECKPOINT 4-A)
+| quantity | value |
+|---|---|
+| candidates trained | PENDING REAL RUN |
+| members within ε = 0.005 | PENDING REAL RUN |
+| `n_excluded_by_eps` | PENDING REAL RUN |
+| reference in the set | PENDING REAL RUN |
+| reference validation AUC [95% bootstrap CI] | PENDING REAL RUN |
+| members' test AUC (min–max) | PENDING REAL RUN |
+| training runtime, peak RSS | PENDING REAL RUN |
+| SHAP batch runtime, peak RSS | PENDING REAL RUN |
+
+### Table 9: stability at the primary setting (τ = 0.8, ε = 0.005, k = 3)
+| quantity | value |
+|---|---|
+| rejected test applicants (n) | PENDING REAL RUN |
+| **U**: share with ≥ 1 unstable reason in the top 3 [95% percentile CI] [verdict hull] (bootstrap mean, bias) | PENDING REAL RUN |
+| U1: share whose #1 reason is unstable [CI] [hull] (mean, bias) | PENDING REAL RUN |
+| % whose #1 family is shared by fewer than half the models | PENDING REAL RUN |
+| mean top-3 Jaccard vs the reference | PENDING REAL RUN |
+| borderline (applicant, family) pairs, \|P − τ\| ≤ 0.06 | PENDING REAL RUN |
+| multiplicity: % of reference-rejected also rejected by every model / approved by at least one | PENDING REAL RUN |
+| gated letters: reasons stated specific / coarse / generic | PENDING REAL RUN |
+
+### Table 10: τ trade-off (`tau_tradeoff.csv`)
+`pct_reasons_specific` counts opaque families stated at level `specific` (their label is already vague); `pct_reasons_specific_sayable` counts sayable families only.
+
+| τ | U [CI] [hull] (mean, bias) | U1 [CI] [hull] (mean, bias) | % reasons specific | % specific (sayable) | % letters generic only | expected false specific | % top-1 specific |
+|---|---|---|---|---|---|---|---|
+| 0.5 | PENDING REAL RUN | | | | | | |
+| 0.6 | PENDING REAL RUN | | | | | | |
+| 0.7 | PENDING REAL RUN | | | | | | |
+| 0.8 | PENDING REAL RUN | | | | | | |
+| 0.9 | PENDING REAL RUN | | | | | | |
+| 1.0 | PENDING REAL RUN | | | | | | |
+
+### Table 11: ε and tuning-grid sensitivity (`eps_sensitivity.csv`, `grid_sensitivity.json`)
+A member-bootstrap CI over fewer than 10 models carries almost no information: for any set with n models < 10 (likely the in-ε grid models), read the CI as **not meaningful** and look at n (review R1-07).
+
+| set | n models | n excluded by ε | reference in set | U [CI] [hull] (mean, bias) | U1 [CI] [hull] (mean, bias) |
+|---|---|---|---|---|---|
+| ε = 0.002 | PENDING REAL RUN | | | | |
+| ε = 0.005 (primary) | PENDING REAL RUN | | | | |
+| ε = 0.01 | PENDING REAL RUN | | | | |
+| ε = bootstrap-CI half-width of the reference val AUC (DEC-05) | PENDING REAL RUN | | | | |
+| in-ε tuning-grid models only | PENDING REAL RUN | n/a | | | |
+| members + in-ε grid models | PENDING REAL RUN | n/a | | | |
+
+### How to read this
+- The verdict of the pre-registered test (§1.4) needs L from Step 7; it is not computed here.
+- U uses the same letter-level unit as L: a letter counts if **any** of its reasons is unstable.
+- With M ≈ 40 models, each P is a vote out of 40; its standard error near 0.8 is about 0.063 (arithmetic), which is why borderline pairs are counted and why the CI is over models.
+- A percentile bootstrap of a thresholded quantity like U can be off-centre: on synthetic data the point estimate sat just outside its own CI (Step 4 report). That is why the verdict uses the hull (D-006): it is never narrower than the CI and always contains U, so it can only make the verdict more cautious. A large |bias| flags a setting where the CI is lopsided.

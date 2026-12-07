@@ -1,10 +1,12 @@
 """Tests for verireason.reasons.engine (ARCHITECTURE C11, BUILD_PLAN Task 3.3)."""
 
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import yaml
 from fixtures.synthetic import (
     FAST_XGB,
     mini_taxonomy_dict,
@@ -13,12 +15,15 @@ from fixtures.synthetic import (
     write_processed,
 )
 
+import verireason.reasons.stability as stability
 from verireason.artifacts import sha256_array
 from verireason.config import load_config
 from verireason.model.policy import baseline, fit_threshold
+from verireason.model.rashomon import RashomonSetError, load_set, train_candidates
 from verireason.model.train import load_split_matrices, predict_pd, train_xgb, tune
 from verireason.reasons.engine import (
     ModelBundle,
+    assemble_reasons,
     build_reasons,
     load_bundle,
     run_engine,
@@ -26,6 +31,14 @@ from verireason.reasons.engine import (
     to_writer_input,
 )
 from verireason.reasons.shap_groups import feature_contribs, group_to_families
+from verireason.reasons.stability import (
+    compute_shap,
+    inclusion_prob,
+    member_family_shap,
+    run_summary,
+    topk_positive,
+    unstable_share,
+)
 from verireason.reasons.taxonomy import Taxonomy
 from verireason.service.schemas import Reasons
 
@@ -176,6 +189,9 @@ def test_writer_input_keeps_wording_and_drops_every_number(bundle_and_rows, tax,
     reasons = build_reasons("ref-9", "9", x, bundle, tax, cfg)
     writer_input = to_writer_input(reasons, cfg)
     assert writer_input.application_ref == "ref-9"
+    # The reference is the one number a letter must quote (Step 3 review R2-02).
+    assert reasons.letter_numbers_allowed == ["ref-9"]
+    assert writer_input.numbers_allowed == ["ref-9"]
     assert [r.reason_id for r in writer_input.reasons] == [s.reason_id for s in reasons.stated]
     assert [r.label for r in writer_input.reasons] == [s.label_en for s in reasons.stated]
     tips = [r.allowed_tips for r in writer_input.reasons]
@@ -255,3 +271,226 @@ def test_load_bundle_refuses_a_threshold_from_another_model(mini_cfg, tmp_path):
     write_mini_taxonomy(taxonomy_path)
     with pytest.raises(ValueError, match="baseline.json"):
         load_bundle(mini_cfg, taxonomy_path)
+
+
+# --- the gated engine (Task 4.4) ------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def gated_study(tmp_path_factory):
+    """A complete synthetic Step 1-4 pipeline: reference model, policy, 6 Rashomon
+    candidates, the stability SHAP batch, then the GATED batch engine run.
+
+    8,000 rows give >= 200 rejected test applicants (15% test x ~20% rejected; 7,000 gave 190).
+    With the mini taxonomy (F1 and F2 in one family) and k = 3 every P was 1.0, so the
+    live-vs-batch comparison would be trivial. Splitting F1 and F2 into fam_a and fam_b,
+    with k = 2, makes the members disagree: specific reasons with P < 1 (some exactly at
+    tau) and coarse reasons appear (checked in the test).
+    """
+    root = tmp_path_factory.mktemp("gated")
+    cfg = load_config(REPO_ROOT / "configs" / "default.yaml")
+    cfg["paths"] = {
+        "data_dir": str(root / "data"),
+        "artifact_dir": str(root / "artifacts"),
+        "results_dir": str(root / "results"),
+    }
+    cfg["xgb"].update(FAST_XGB)
+    cfg["rashomon"].update(n_candidates=6, max_candidates=6, min_members=2, auc_bootstrap=20)
+    cfg["rashomon"]["eps"] = 1.0  # keep every candidate: this test is about the gate
+    cfg["stability"]["top_k"] = 2
+    write_processed(cfg, synthetic_table(8000, seed=13))
+    tune(cfg)
+    baseline(cfg)
+    train_candidates(cfg)
+    # Leave the last candidate out of the set, as eps would: the gate must then use the 5
+    # members only, never all 6 candidates (a deterministic stand-in for an eps exclusion).
+    folder, set_record, _ = load_set(cfg)
+    set_record["members"] = set_record["members"][:-1]
+    (folder / "set.json").write_text(json.dumps(set_record), encoding="utf-8")
+    taxonomy = mini_taxonomy_dict()
+    taxonomy["families"][0]["features"] = ["F1"]  # fam_a
+    taxonomy["families"][1]["features"] = ["F2", "F3"]  # fam_b
+    taxonomy_path = root / "tax.yaml"
+    taxonomy_path.write_text(yaml.safe_dump(taxonomy), encoding="utf-8")
+    compute_shap(cfg, taxonomy_path)
+    stats = run_engine(cfg, taxonomy_path, gated=True)
+    return cfg, taxonomy_path, stats
+
+
+def gated_records(cfg) -> list[Reasons]:
+    current = json.loads((Path(cfg["paths"]["artifact_dir"]) / "CURRENT.json").read_text())
+    folder = Path(cfg["paths"]["artifact_dir"]) / "reasons" / current["reasons_gated"]
+    lines = (folder / "reasons.jsonl").read_text(encoding="utf-8").splitlines()
+    return [Reasons.model_validate_json(line) for line in lines]
+
+
+def test_gated_batch_records_carry_the_real_gate_provenance(gated_study):
+    cfg, _, stats = gated_study
+    records = gated_records(cfg)
+    assert stats["gated"] is True and len(records) == stats["n_rejected"] >= 200
+    _, set_record, _ = load_set(cfg)
+    for record in records:
+        p = record.provenance
+        assert p.rashomon_set_version == stats["rashomon_set_version"] != "none"
+        assert (p.n_models, p.tau) == (5, cfg["stability"]["tau"])  # 5 of 6 candidates
+        for stated in record.stated:
+            if stated.level != "generic":
+                assert stated.stability is not None and 0.0 <= stated.stability <= 1.0
+    assert sum(stats["n_reasons_by_level"].values()) == sum(len(r.stated) for r in records)
+
+
+def test_gated_and_ungated_runs_use_separate_tag_folders(gated_study):
+    """A later ungated run must not overwrite the gated reasons Step 5 reads (R1-05)."""
+    cfg, taxonomy_path, gated_stats = gated_study
+    ungated_stats = run_engine(cfg, taxonomy_path)
+    assert gated_stats["tag"].startswith("reasons-gated-v")
+    assert ungated_stats["tag"].startswith("reasons-v")
+    current = json.loads((Path(cfg["paths"]["artifact_dir"]) / "CURRENT.json").read_text())
+    assert (current["reasons_gated"], current["reasons"]) == (
+        gated_stats["tag"],
+        ungated_stats["tag"],
+    )
+    records = gated_records(cfg)  # still the gated content
+    assert all(r.provenance.rashomon_set_version != "none" for r in records)
+
+
+def test_live_and_batch_gated_reasons_are_identical_for_200_applicants(gated_study):
+    cfg, taxonomy_path, _ = gated_study
+    records = gated_records(cfg)
+    bundle = load_bundle(cfg, taxonomy_path, gated=True)
+    X_test, _ = load_split_matrices(cfg)["test"]
+    X_rej = X_test[predict_pd(bundle.booster, X_test) >= bundle.threshold]
+    for row in range(200):
+        ref = records[row].request_ref
+        single = build_reasons(ref, ref, X_rej.iloc[[row]], bundle, bundle.tax, cfg)
+        assert single.stated == records[row].stated, row
+        assert single.dropped_unstable == records[row].dropped_unstable, row
+        assert (
+            single.provenance.rashomon_set_version == records[row].provenance.rashomon_set_version
+        )
+    # The comparison is not trivial: the 200 records hold coarse reasons and unstable P.
+    stated = [s for record in records[:200] for s in record.stated]
+    assert any(s.level == "coarse" for s in stated)
+    assert any(s.level == "specific" and s.stability < 1.0 for s in stated)
+
+
+def test_run_summary_uses_the_set_members_not_all_candidates(gated_study):
+    """The headline U is computed on the eps-filtered members only (review R1-02, K14):
+    here 5 of the 6 candidates, recomputed directly from family_shap.npy."""
+    cfg, taxonomy_path, _ = gated_study
+    record = run_summary(cfg, taxonomy_path)
+    folder, set_record, candidates = load_set(cfg)
+    assert record["n_models"] == 5
+    assert record["members"] == set_record["members"]
+    positions = [candidates["model_id"].tolist().index(m) for m in set_record["members"]]
+    F_members = np.load(folder / "family_shap.npy")[positions]
+    k, tau = cfg["stability"]["top_k"], cfg["stability"]["tau"]
+    P = inclusion_prob(F_members, k)
+    assert record["U"] == unstable_share(P, topk_positive(F_members[0], k), tau)
+    assert record["U1"] == unstable_share(P, topk_positive(F_members[0], 1), tau)
+    for name in ["U", "U1"]:  # D-006 fields in summary.json
+        low, high = record[f"{name}_hull"]
+        assert low <= record[name] <= high
+        assert record[f"{name}_boot_bias"] == record[f"{name}_boot_mean"] - record[name]
+
+
+def test_compute_shap_resumes_from_saved_parts(gated_study, monkeypatch):
+    """A rerun skips finished models; only a missing part is recomputed (review R1-06)."""
+    cfg, taxonomy_path, _ = gated_study
+    folder, _, _ = load_set(cfg)
+    before = np.load(folder / "family_shap.npy")
+    calls = []
+
+    def counting(boosters, X, tax, tol):
+        calls.append(len(boosters))
+        return member_family_shap(boosters, X, tax, tol)
+
+    monkeypatch.setattr(stability, "member_family_shap", counting)
+    compute_shap(cfg, taxonomy_path)
+    assert calls == []  # all 6 candidates + 12 grid models were already saved
+    (folder / "shap_parts" / "model_003.npz").unlink()
+    compute_shap(cfg, taxonomy_path)
+    assert calls == [1]
+    np.testing.assert_array_equal(np.load(folder / "family_shap.npy"), before)
+
+
+def small_shap_study(cfg, tmp_path) -> Path:
+    """Reference, policy, 3 candidates and --compute-shap on a 4,000-row synthetic table."""
+    cfg["xgb"].update(FAST_XGB)
+    cfg["rashomon"].update(n_candidates=3, max_candidates=3, min_members=1, auc_bootstrap=20)
+    write_processed(cfg, synthetic_table(4000, seed=17))
+    tune(cfg)
+    baseline(cfg)
+    train_candidates(cfg)
+    taxonomy_path = tmp_path / "tax.yaml"
+    write_mini_taxonomy(taxonomy_path)
+    compute_shap(cfg, taxonomy_path)
+    return taxonomy_path
+
+
+def recomputed_from_scratch(cfg, taxonomy_path) -> np.ndarray:
+    """family_shap.npy after deleting every saved part: the ground truth for a resume."""
+    folder, _, _ = load_set(cfg)
+    shutil.rmtree(folder / "shap_parts")
+    compute_shap(cfg, taxonomy_path)
+    return np.load(folder / "family_shap.npy")
+
+
+def test_compute_shap_never_reuses_parts_of_retrained_models(mini_cfg, tmp_path):
+    """Review R2-01: retrain with --no-resume into the same folder (new rashomon seed),
+    then resume --compute-shap: every part of a changed model must be recomputed."""
+    taxonomy_path = small_shap_study(mini_cfg, tmp_path)
+    folder, _, _ = load_set(mini_cfg)
+    old = np.load(folder / "family_shap.npy")
+
+    mini_cfg["rashomon"]["seed"] += 1
+    train_candidates(mini_cfg, resume=False)
+    assert load_set(mini_cfg)[0] == folder  # same folder, as the error message suggests
+    compute_shap(mini_cfg, taxonomy_path)
+    resumed = np.load(folder / "family_shap.npy")
+
+    assert not np.array_equal(resumed, old)  # the retrained candidates really differ
+    np.testing.assert_array_equal(resumed, recomputed_from_scratch(mini_cfg, taxonomy_path))
+
+
+def test_compute_shap_redoes_all_parts_when_the_taxonomy_changes(mini_cfg, tmp_path):
+    """Same models, new taxonomy file: the parts plan no longer matches, so all parts are
+    cleared (pins the plan check; the per-model fingerprint alone would reuse them)."""
+    taxonomy_path = small_shap_study(mini_cfg, tmp_path)
+    folder, _, _ = load_set(mini_cfg)
+    old = np.load(folder / "family_shap.npy")
+
+    taxonomy = mini_taxonomy_dict()
+    taxonomy["families"][0]["features"] = ["F1"]  # F2 moves to fam_b
+    taxonomy["families"][1]["features"] = ["F2", "F3"]
+    taxonomy_path.write_text(yaml.safe_dump(taxonomy), encoding="utf-8")
+    compute_shap(mini_cfg, taxonomy_path)
+    resumed = np.load(folder / "family_shap.npy")
+
+    assert not np.array_equal(resumed, old)
+    np.testing.assert_array_equal(resumed, recomputed_from_scratch(mini_cfg, taxonomy_path))
+
+
+def test_gated_bundle_refuses_a_set_that_failed_checkpoint_4a(gated_study):
+    cfg, taxonomy_path, _ = gated_study
+    folder, set_record, _ = load_set(cfg)
+    path = folder / "set.json"
+    original = path.read_text(encoding="utf-8")
+    try:
+        path.write_text(
+            json.dumps({**set_record, "checkpoint_4a_problems": ["only 5 members, need >= 30"]}),
+            encoding="utf-8",
+        )
+        with pytest.raises(RashomonSetError, match="CHECKPOINT 4-A"):
+            load_bundle(cfg, taxonomy_path, gated=True)
+    finally:
+        path.write_text(original, encoding="utf-8")
+
+
+def test_ungated_bundle_refuses_gate_inputs(bundle_and_rows, tax, cfg):
+    bundle, X = bundle_and_rows
+    F_row = np.array([0.5, 0.0, 0.0, 0.1], dtype=np.float32)
+    with pytest.raises(ValueError, match="ungated"):
+        assemble_reasons(
+            "r", None, 0.5, F_row, np.zeros(4), bundle, tax, cfg, "t", np.ones(4), np.ones(1)
+        )

@@ -136,7 +136,32 @@ def test_sha256_array_is_stable_and_detects_small_changes():
     assert sha256_array(nudged, DECIMALS) != first
 
 
+def test_sha256_array_byte_format_is_pinned():
+    """Golden value (Step 3 review R2-01): the C11 format is round(6) -> float32 -> bytes.
+
+    The literal was computed independently as
+    hashlib.sha256(np.array([0.123456, 0.0, 1.0], dtype=np.float32).tobytes()).hexdigest(),
+    so hashing float64 bytes, or skipping the rounding, changes it.
+    """
+    expected = "95024a718740f80e746a68dbeec7bfb8e5056f59c8fe513703bc2d2c8b267350"
+    assert sha256_array(np.array([0.1234564, -0.0, 1.0]), DECIMALS) == expected
+
+
 def test_values_equal_after_rounding_and_signed_zero_give_the_same_hash():
     row = np.array([0.1234561, 0.0, 1.0], dtype=np.float64)
     tiny = np.array([0.1234562, -0.0, 1.0], dtype=np.float64)  # same after rounding to 6
     assert sha256_array(row, DECIMALS) == sha256_array(tiny, DECIMALS)
+
+
+def test_provenance_ungated_fields_must_agree():
+    """rashomon_set_version 'none' <=> tau 0.0 and n_models 1 (Step 3 review R1-08)."""
+    base = make_reasons().provenance.model_dump()  # the ungated record: none, 0.0, 1
+    Provenance.model_validate(
+        {**base, "rashomon_set_version": "rashomon-v1-abc", "tau": 0.8, "n_models": 40}
+    )  # a gated record is fine
+    with pytest.raises(ValidationError, match="inconsistent"):
+        Provenance.model_validate({**base, "tau": 0.8})  # "none" with a real tau
+    with pytest.raises(ValidationError, match="inconsistent"):
+        Provenance.model_validate({**base, "n_models": 40})
+    with pytest.raises(ValidationError, match="inconsistent"):
+        Provenance.model_validate({**base, "rashomon_set_version": "rashomon-v1-abc"})

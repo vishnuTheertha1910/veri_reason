@@ -15,7 +15,7 @@ reason, becomes an error instead of being silently kept or dropped.
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 ReasonLevel = Literal["specific", "coarse", "generic"]
 
@@ -52,6 +52,21 @@ class Provenance(BaseModel):
     shap_sha256: str  # artifacts.sha256_array of this applicant's contribs row
     engine_version: str  # verireason.__version__
     created_at: str  # ISO-8601 UTC
+
+    @model_validator(mode="after")
+    def gated_fields_agree(self) -> "Provenance":
+        """Ungated <=> no Rashomon set, tau 0 and one model (Step 3 review R1-08).
+
+        Without this, a gated record could ship with the ungated placeholders, or the
+        reverse, and the audit log would misdescribe how the reasons were chosen.
+        """
+        ungated = self.rashomon_set_version == "none"
+        if ungated != (self.tau == 0.0 and self.n_models == 1):
+            raise ValueError(
+                "provenance is inconsistent: rashomon_set_version 'none' requires tau 0.0 "
+                "and n_models 1, and a real set requires a gate (tau > 0 or n_models > 1)"
+            )
+        return self
 
 
 class Reasons(BaseModel):

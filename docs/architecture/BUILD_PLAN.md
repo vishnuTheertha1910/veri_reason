@@ -1,6 +1,11 @@
 # VeriReason: build plan
 
-Version: **v1.1** · Date: 2026-12-05 · Companion to `ARCHITECTURE.md` v1.1 and `DATA_PLAN.md` v1.1 (CR-01 / D-005 split Task 1.4 into 1.4a and 1.4b; about +4.5 h builder time, an estimate, taken from the buffer).
+Version: **v1.2** · Date: 2026-12-07 · Companion to `ARCHITECTURE.md` v1.2 and `DATA_PLAN.md` v1.2 (CR-01 / D-005 split Task 1.4 into 1.4a and 1.4b; about +4.5 h builder time, an estimate, taken from the buffer).
+
+**Changes in v1.2** (CR-02 / D-008, `docs/architecture/CR-02-writer-reasoning-tokens.md` rev 3):
+- §2.1 budget at about 1,100 tokens per call (reasoning models), letters per day per provider;
+- Tasks 5.2, 5.3, 5.5: per-provider `max_tokens`/`reasoning_effort`, Groq cap-hit handling, `gen_settings` guard, headroom rule, `letter_refs.parquet` and the privacy guard;
+- stored-ref notes on Tasks 6.5, 6.6, 7.1–7.4, 8.1, 8.3, 8.5.
 
 **Changes in v0.4.1** (round-4 MINORs, wording only):
 - the Step 7 and Step 8 headers, the Step 7 goal bullet and the teacher bullet [R4-01];
@@ -138,7 +143,7 @@ The teammate's 150 labels (≈ 4 h) are not in Vishnu's total.
 ### 2.1 LLM call budget [R1-06; v0.4: both writers quota-bound, DEC-08 = B]
 Estimates:
 - retries ≤ 10% (replaced by measured values after 5.2);
-- about 850 tokens per letter, prompt plus output (replaced by measured values after 5.2).
+- **about 1,100 tokens per call**, prompt plus output including hidden reasoning [CR-02]. Measured once on Groq at `reasoning_effort=low`: 616 in + 481 out = 1,097. Gemini at `low` is unmeasured; 1,100 is used for it as an estimate until 5.2. Both are replaced by the measured means after 5.2. A Groq 400 call is charged `tokens_in + max_tokens` (estimate, flagged).
 
 | purpose | task | API calls, Gemini | API calls, Groq |
 |---|---|---|---|
@@ -148,7 +153,9 @@ Estimates:
 | test injections | 7.2 | 0 (templates, DEC-10 = A) | 0 |
 | benchmark, LLM path | 8.5 | 100 if default, else 0 | 100 if default, else 0 |
 | dashboard replay (500) | 8.5 | 0 (template mode) | 0 |
-| **total** | | **≈ 1,110–1,210 calls; ≈ 0.95–1.0M tokens** | **same** |
+| **total** | | **≈ 1,110–1,210 calls; ≈ 1.22–1.33M tokens** | **same** |
+
+(Arithmetic: 1,110 × 1,100 = 1,221,000; 1,210 × 1,100 = 1,331,000. It was 0.95–1.0M at 850 tokens, before CR-02.)
 
 **Rule in Task 0.5 (feeds DEC-15; see ARCHITECTURE §12):**
 1. For each provider p, measure RPD_p and TPD_p. For Gemini, read AI Studio. For Groq, Vishnu reads RPD and TPD for the chosen model from the logged-in **Groq console limits page**, because the free-plan limits are not published (UNVERIFIED). The `x-ratelimit-*-requests` headers are only a cross-check of RPD; the `*-tokens` headers report tokens per minute, not per day [R4-03].
@@ -157,9 +164,22 @@ Estimates:
 4. If neither fits at N = 1,000, recommend DEC-15 B (both at 300, benchmark at 50).
 5. Paid tier (C) only with Vishnu's OK.
 
-Illustrative arithmetic only:
-- Groq Developer-plan base for `gpt-oss-120b` is 1K RPD and 200K TPD ([Groq](https://console.groq.com/docs/rate-limits)). If the free plan matched it, about 1.0M tokens would take ≈ 5 days, so tokens bind before requests. The free plan may well be lower.
-- Gemini at 20 RPD (unverified community figure) ≈ 55–60 days at N = 1,000, or ≈ 17 days at the floor.
+**Letters per day per provider** [CR-02]. Each letter costs 1.1 calls on average (the ≤ 10% retry estimate), so 1,100 × 1.1 = **1,210 tokens per letter**.
+
+*Groq `openai/gpt-oss-120b`.* RPD = 1,000 and TPM = 8,000 come from the Task 0.5 `x-ratelimit-*` headers. **TPD is PENDING** (Groq console).
+- Requests: 1,000 calls/day ÷ 1.1 = **≈ 909 letters/day**.
+- Tokens per minute: 8,000 ÷ 1,100 = 7.27 calls/min. Over 24 h that is ≈ 10,470 calls/day, so TPM does **not** bind the day; it only paces the run (≈ 7 calls/min).
+  - If Groq reserves the full `max_tokens` against TPM before the call (UNVERIFIED), the pace is 8,000 ÷ (616 + 1,200) = 4.4 calls/min, still ≈ 6,340 calls/day, so the conclusion holds.
+- Tokens per day: **letters/day = TPD ÷ 1,210** (PENDING). For illustration only:
+  - at the Developer-plan base of 200K TPD for this model ([Groq rate limits](https://console.groq.com/docs/rate-limits)), 200,000 ÷ 1,210 ≈ **165 letters/day** (it was ≈ 213 at 850 tokens + 10%);
+  - at the config placeholder of 100,000, ≈ **82 letters/day** (it was ≈ 107).
+- So on Groq, TPD binds before RPD whenever TPD < 1,000 × 1,100 = 1.1M tokens.
+- Days for the full budget: `days = 1.33M ÷ TPD`. At 200K, ≈ 6.7 days; at 100K, ≈ 13.3 days (above the 10-day rule, so the 300 floor applies). N = 1,000 fits the 10-day rule only if **TPD ≥ 133K**. At the floor (≤ 440 calls: 5 + 5 + 330 + 100) the need is ≈ 0.48M tokens, ≈ 2.4 days at 200K or ≈ 4.8 days at 100K.
+- Each truncated Groq letter is charged up to 2 × (616 + 1,200) ≈ 3.6K tokens (2 calls, estimate), so a high truncation rate shows up directly as fewer letters per day.
+
+*Gemini `gemini-3.5-flash`.* **RPD, RPM and TPM are all PENDING** (AI Studio). Gemini publishes no per-day token cap, so requests bind.
+- **letters/day = RPD ÷ 1.1.** At the unverified community figure of 20 RPD: ≈ 18 letters/day; N = 1,000 (≤ 1,210 calls) ≈ 60.5 days; the 5.5 floor (≤ 330 calls) ≈ 16.5 days.
+- The higher token count per letter does not change Gemini's days while RPD binds. It only matters through TPM (calls/min = TPM ÷ 1,100, PENDING).
 
 ---
 
@@ -754,10 +774,13 @@ Acceptance criteria:
 - Fake-transport tests cover: 429 then success; malformed twice; timeout.
 - The snapshot test of `build_messages` passes.
 - A real smoke run of 5 letters per writer is in the report, and the measured retry rate updates §2.1.
+- [CR-02] The client sends the provider's `max_tokens` and `reasoning_effort` (config `writer.providers.<p>`; the global `writer.max_tokens` is removed). A Groq 400 whose `failed_generation` starts "max completion tokens reached" or is empty gives `finish_reason="length"` and tokens charged `tokens_in + max_tokens` (`tokens_in`: last measured, else last cached row's, else `max_tokens`), flagged `tokens_estimated` and counted by the throttle (tests, MockTransport). `scripts/check_llm_limits.py` reads the per-provider settings.
+- [CR-02] Smoke acceptance: all 10 smoke letters have `error is None` and `finish_reason = stop`. The Gemini smoke starts with `--n 1` as the confirm call for `low`; if it fails, delete the row, set Gemini `reasoning_effort: minimal` and retry once; a second failure goes back to the architect.
+- [CR-02, D-008] Headroom rule: on any truncation, set that provider's `max_tokens` to 2,400 once and rerun its smoke (a further truncation needs a new CR); otherwise, if the max `tokens_out` > 720, set `max_tokens = min(2,400, ceil(2.5 × max / 100) × 100)`. Record it in the report and delete that provider's smoke rows.
 
-Verification: [local] `pytest tests/test_llm_client.py tests/test_prompts.py -q`; [local] `python -m verireason.writer.batch --writer gemini --n 5` and `--writer groq --n 5`
+Verification: [local] `pytest tests/test_llm_client.py tests/test_prompts.py -q`; [local] `python -m verireason.writer.batch --writer gemini --n 1`, then `--writer gemini --n 5` and `--writer groq --n 5`
 Dependencies: 5.1, 0.5
-Files likely touched: `verireason/writer/prompts.py`, `verireason/writer/llm_client.py`, `tests/test_llm_client.py`, `tests/test_prompts.py`
+Files likely touched: `verireason/writer/prompts.py`, `verireason/writer/llm_client.py`, `tests/test_llm_client.py`, `tests/test_prompts.py`, `configs/default.yaml`, `scripts/check_llm_limits.py` (CR-02)
 Size: M
 
 **Checkpoint 5-A** (after 5.2).
@@ -770,10 +793,12 @@ Description: write `verireason/writer/batch.py`:
 Acceptance criteria:
 - An interrupted rerun does not duplicate rows or re-call the API (test, fake client).
 - Both writers get the same sample, and the partitions are disjoint and deterministic (tests).
+- [CR-02] `make_letter_refs(applicant_ids) -> pd.DataFrame` writes `artifacts/letters/letter_refs.parquet` with exclusive create (`"xb"`; read on `FileExistsError`), appends missing ids with fresh unique refs (`new_letter_ref()`), never changes existing rows. Both writers use the same ref per applicant via `to_writer_input(r, cfg, letter_ref)`. Tests: create twice gives the same refs; extension keeps old refs; a forced collision redraws.
+- [CR-02] Rows store `letter_ref`, `gen_settings = {model, temperature, max_tokens, reasoning_effort}` and `tokens_estimated`. `generate_batch` refuses a cache whose `gen_settings` differ (replaces the `model_requested` check) or whose row `letter_ref` differs from the table, and raises before each call if `w.application_ref == r.request_ref` or `r.request_ref in w.numbers_allowed` (tests; the fake client sees no applicant id).
 
-Verification: [local] `pytest tests/test_batch.py -q`
+Verification: [local] `pytest tests/test_batch.py tests/test_engine.py -q`
 Dependencies: 5.2
-Files likely touched: `verireason/writer/batch.py`, `tests/test_batch.py`
+Files likely touched: `verireason/writer/batch.py`, `verireason/reasons/engine.py` (`new_letter_ref`, `to_writer_input`), `tests/test_batch.py`, `tests/test_engine.py`
 Size: S
 
 #### Task 5.4: Groq writer configuration (DEC-08 = B; replaces the v0.3 Ollama/Colab notebook)
@@ -790,7 +815,7 @@ Files likely touched: `configs/default.yaml`, `verireason/writer/batch.py`, `tes
 Size: S
 
 #### Task 5.5: Generation runs and stats
-Description: run both writers towards N (1,000 target, 300 floor) within the §2.1 budget. Write `results/writer/generation_stats.json`, with these fields per writer: n, malformed rate, tokens, latency p50/p95, and wall-clock days.
+Description: run both writers towards N (1,000 target, 300 floor) within the §2.1 budget. Write `results/writer/generation_stats.json`, with these fields per writer: n, malformed rate, tokens, latency p50/p95, and wall-clock days; plus `n_truncated` (both providers, CR-02) and `n_rows_tokens_estimated`. The writer settings (`max_tokens`, `reasoning_effort`) are reported with the stats.
 
 Acceptance criteria:
 - The stats come from real runs, and each writer has at least 300 letters.
@@ -903,6 +928,7 @@ Size: M
 
 #### Task 6.5: verify() and fallback pipeline
 Description: write `verireason/verifier/verify.py` with `verify(letter, w, cfg, force_all=False) -> Verdict`, and `verireason/writer/pipeline.py` with `produce_letter(r, mode, cfg) -> LetterOutcome`. Batch-verify all template letters (the invariant) and all natural letters. The natural-letter verdicts here use the **provisional** θ = 0.5 and `verifier_version` = `v-prov`. They are for debugging only: no reported number uses them, and they are superseded by 7.1 step 3.
+CR-02 note: builds `w` with the stored `letter_ref` (`letter_refs.parquet`); the fallback template shows the same ref as the rejected draft. Test: a cached LLM letter verified with its own `w` passes R5 on the ref.
 
 Acceptance criteria:
 - Rule fail → template; LLM error → template; pass → LLM letter. With `in_service=false` the service verdict is rules-only, with `model_check_skipped=true` (tests, fake LLM).
@@ -915,6 +941,7 @@ Size: M
 
 #### Task 6.6: Template injectors (dev split), moved from v0.2 Task 7.1 [R2-02]
 Description: write `verireason/verifier/inject.py`, with the 9 `inject_<type>` functions, including `omitted_secondary_reason` [R1-04], plus `build_injected_set(clean, split, cfg)`. The templates go in `configs/injection_dev.yaml`. Source letters come from the **dev partition** only.
+CR-02 note: builds `w` with the stored `letter_ref`.
 
 This task moved into Step 6 because θ calibration (7.1) needs the dev injections. In v0.2 they were built after the tuning that used them.
 
@@ -957,6 +984,7 @@ Size: M
 - (7.5) `kappa.json`, `verifier_vs_humans.json`, `specificity.json`, `natural_error_rate.json` and `headline.json` exist.
 
 #### Task 7.1: Calibrate θ, freeze, re-verify, then adjudicate [R1-03, R2-02]
+CR-02 note: builds `w` with the stored `letter_ref`.
 Description: write `verireason/eval/adjudicate.py`:
 - `sample_dev(letters, n=100, seed) -> pd.DataFrame`;
 - `tune_theta(dev_injected, dev_clean, grid) -> float`;
@@ -981,6 +1009,7 @@ Files likely touched: `verireason/eval/__init__.py`, `verireason/eval/adjudicate
 Size: S for the code (≈ 2 h). Plus ≈ 7.5 h of Vishnu's manual adjudication, in two sittings (step 1 ≈ 2.5 h, step 4 ≈ 5 h; estimates).
 
 #### Task 7.2: Held-out test template set (DEC-10 = A; replaces the v0.3 rewrite and spot-check)
+CR-02 note: builds `w` with the stored `letter_ref`.
 Description: write `configs/injection_test.yaml`, a **second template set** for the 9 types. Its sentence patterns and wording are disjoint from `injection_dev.yaml`, for example different verbs, sentence positions and phrasings for each type. Commit it, and record the commit hash in the step report **before** any test recall is computed. Then build `test.parquet` with the existing `build_injected_set(..., split="test")`, using as sources eval-partition letters from both writers that pass the **frozen** verifier. There is no LLM, no Colab and no spot-check, because template labels are exact by construction.
 
 Acceptance criteria:
@@ -996,6 +1025,7 @@ Size: S (≈ 2 h)
 **Checkpoint 7-A** (after 7.2).
 
 #### Task 7.3: Automatic evaluation
+CR-02 note: builds `w` with the stored `letter_ref`.
 Description: write `verireason/eval/verifier_eval.py`:
 - `recall_by_type(verdicts, injected) -> pd.DataFrame`, covering:
   - rules alone, labelled as **deployed service**;
@@ -1020,6 +1050,7 @@ Size: M
 
 #### Task 7.4: Human-eval pack
 Description: write `build_pack(natural, injected, cfg) -> tuple[Path, Path]`. It contains 75 natural letters, **all from `eval.default_writer`**, drawn from the eval partition, and 75 injected letters from the test template split, about 8 per type. It is shuffled with a seed and blinded. Finalise `docs/human_eval_guidelines.md`, covering the 9 types. Send the pack.
+CR-02 note: builds `w` with the stored `letter_ref`; the pack (committed under `data/human_eval/`) never contains `applicant_id` or `request_ref`.
 
 Acceptance criteria:
 - The pack has 150 rows, the key is separate, there is no `SK_ID_CURR`, and the natural rows are 100% from the default writer (tests).
@@ -1080,6 +1111,7 @@ Size: M
 
 #### Task 8.1: Audit store
 Description: write `verireason/service/audit.py`, with `init_db`, `insert_record` and `get_record`. Add `AuditRecord` to `schemas.py`, including `request_ref`, a nullable `applicant_id`, `mode`, `n_null_fields` and `n_unseen_categories` [R1-10]. Turn on WAL and create the triggers.
+CR-02 note: add `letter_ref TEXT UNIQUE` (nullable). Test: two approve rows with NULL `letter_ref` insert fine.
 
 Acceptance criteria:
 - The round-trip works, including a NULL `applicant_id` (test).
@@ -1106,6 +1138,7 @@ Size: S
 
 #### Task 8.3: Endpoints and raw-field path [R1-08]
 Description: write `verireason/service/api.py`.
+CR-02 note: the handler calls `new_letter_ref()` for each rejection, regenerates once on an `IntegrityError` for `letter_ref`, builds `w` with it, and runs the same privacy guard as `generate_batch` before the writer call.
 - On startup it loads the bundle from `artifacts/CURRENT.json`.
 - `POST /v1/letters` accepts `applicant_id` or `application` (raw fields plus the aggregates). The `application` path goes through `build_application_features` and `apply_schema`.
 - It also serves `GET /v1/letters/{id}/audit` and `GET /health`.
@@ -1139,6 +1172,7 @@ Size: S
 **Checkpoint 8-B** (after 8.4).
 
 #### Task 8.5: Benchmark, cost and replay
+CR-02 note: bench letters take their ref from the service audit row, not from `letter_refs.parquet`.
 Description: write `verireason/service/bench.py`:
 - `run_bench(base_url, n_template, n_llm, key) -> dict`;
 - `percentiles`;

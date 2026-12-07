@@ -1,6 +1,6 @@
 # VeriReason: architecture
 
-Version: **v1.1 (frozen; v1.0 = v0.4.1 frozen 2026-12-03, plus CR-01 / D-005)** · Date: 2026-12-05 · Author: architect agent
+Version: **v1.2 (frozen; v1.0 = v0.4.1 frozen 2026-12-03, plus CR-01 / D-005 and CR-02 / D-008)** · Date: 2026-12-07 · Author: architect agent
 Companion files: `docs/architecture/DATA_PLAN.md`, `docs/architecture/BUILD_PLAN.md`
 Source of truth: `docs/PROJECT_BRIEF.md`. Decisions already made: `docs/DECISIONS.md` (D-001).
 
@@ -59,7 +59,7 @@ Regulatory framing, used exactly as in brief §4:
 
 The pre-registered test is written **before** any data is seen, so the result cannot be tuned to fit the story.
 
-**Primary setting (fixed in advance):** τ = 0.8, ε = 0.005, DEC-06 = B, k = 3, and `eval.default_writer` (set by DEC-15 before Step 5).
+**Primary setting (fixed in advance):** τ = 0.8, ε = 0.005, DEC-06 = B, k = 3, `eval.default_writer` (set by DEC-15 before Step 5), and the writer settings `max_tokens = 1,200`, `reasoning_effort = low` (CR-02, chosen for quota before any letter existed).
 
 **U (model-side).** U is the share of rejected test applicants for whom **at least one** of the reference model's positive top-3 families is unstable, i.e. P[i,f] < τ. It is the rate at which a naive, ungated system would put into a letter a reason that an equally good retrained model would not have given.
 - **Why "any of top-3" and not only #1:** L counts a letter as wrong if it has *any* misstatement. U must use the same letter-level unit.
@@ -427,7 +427,7 @@ class Provenance(BaseModel):
 
 class Reasons(BaseModel):                 # == reasons.json
     schema_version: Literal["1.0"]
-    request_ref: str                      # applicant_id if given, else caller ref / generated uuid
+    request_ref: str                      # applicant_id if given, else caller ref / generated uuid. Local only; never sent to a provider [CR-02]
     applicant_id: str | None
     decision: Literal["reject"]
     pd: float
@@ -438,7 +438,7 @@ class Reasons(BaseModel):                 # == reasons.json
     provenance: Provenance
 
 class WriterInput(BaseModel):             # what the writer sees
-    application_ref: str
+    application_ref: str                  # the stored synthetic letter_ref, never request_ref [CR-02]
     reasons: list[dict]                   # [{reason_id, level, label, allowed_tips}] in order
     numbers_allowed: list[str]
     lender_name: str                      # placeholder "Example Finance Ltd" (configs)
@@ -446,10 +446,16 @@ class WriterInput(BaseModel):             # what the writer sees
     language: Literal["en"]               # widened only if DEC-11 = A/B, in Task 5.6 (R1-13)
 ```
 - **Key function:** `build_reasons(request_ref: str, applicant_id: str | None, x: pd.DataFrame, models: ModelBundle, tax: Taxonomy, cfg) -> Reasons | None`. `x` has already passed through `apply_schema`. It returns `None` if the applicant is approved.
-- `to_writer_input(r: Reasons, cfg) -> WriterInput` converts the internal object to the letter-safe one.
+- `to_writer_input(r: Reasons, cfg, letter_ref: str) -> WriterInput` converts the internal object to the letter-safe one. It sets `application_ref = letter_ref` and replaces `request_ref` in `numbers_allowed` with `letter_ref` [CR-02].
+- `new_letter_ref() -> str` returns `str(secrets.randbelow(9 * 10**9) + 10**9)`: 10 random digits (about 33 bits), from `secrets` because the seeds are public. Digits only, so R5 treats it as before; it cannot equal a 6-digit `SK_ID_CURR` [CR-02].
+- **Stored-ref rule [CR-02]:** every consumer of a letter builds `w = to_writer_input(r, cfg, letter_ref)` with **the stored `letter_ref`** for that applicant (batch: `artifacts/letters/letter_refs.parquet`; service: the audit row). `new_letter_ref()` is called in exactly two places: `make_letter_refs` (batch) and the service request handler. A fresh ref anywhere else makes R5 fail every LLM letter.
+  - `letter_refs.parquet` (`applicant_id, letter_ref`) is written with exclusive create (`"xb"`; on `FileExistsError` the existing file is read), extended append-only for missing applicant ids, never rebuilt. Refs are drawn until unique. `generate_batch` refuses a cached row whose `letter_ref` differs from the table.
+  - Collision risk without the guard, P ≈ n² ÷ (2 × 9×10⁹): about 5.6×10⁻⁵ at 1,000 refs, about 0.47% at 9,226 (arithmetic). The service regenerates once on an `IntegrityError` for `letter_ref`.
+  - A runtime guard just before each writer call raises (not `assert`) if `w.application_ref == r.request_ref` or `r.request_ref in w.numbers_allowed`.
 - **Tests:**
   - JSON round-trip;
   - `WriterInput` contains no float field;
+  - the serialised `WriterInput` contains neither `request_ref` nor `applicant_id` (non-digit test ids such as `"app-7"`, so random digits cannot match by chance) [CR-02];
   - an approved applicant returns `None`;
   - the provenance hashes are stable across two calls.
 
@@ -474,14 +480,14 @@ class WriterInput(BaseModel):             # what the writer sees
 - **Key functions:**
   - `build_messages(w: WriterInput) -> list[dict]`;
   - `PROMPT_VERSION: str`;
-  - `LLMClient(provider: ProviderCfg).generate(messages) -> LLMResult`, where `LLMResult = {raw_text, letter: Letter | None, tokens_in, tokens_out, latency_ms, error: str | None}`;
+  - `LLMClient(provider: ProviderCfg).generate(messages) -> LLMResult`, where `LLMResult = {raw_text, letter: Letter | None, tokens_in, tokens_out, latency_ms, error: str | None}`. `ProviderCfg` holds `base_url, key_env, model, max_tokens, reasoning_effort, rpm, rpd, tpm, tpd`. `LLMResult` gains `tokens_estimated: bool` [CR-02];
   - `generate_batch(reasons_path, writer: str, n: int, cfg) -> Path`.
 - **Failure handling:**
   - **HTTP 429:** exponential backoff (1, 2, 4, 8 s, capped at `cfg.writer.max_retries`), plus a client-side throttle at `cfg.writer.<provider>.rpm` and `.tpm`. Groq can bind on tokens per minute or per day before requests.
   - **Bad JSON or schema mismatch:** one retry with the same prompt, then `error="malformed_output"`.
   - **Timeout** (`cfg.writer.timeout_s`): `error="timeout"`.
   - In the service, any error goes to the template, with `fallback_reason` set to the error.
-  - Batches are cached in JSONL keyed by `(applicant_id, writer, PROMPT_VERSION)`, so reruns resume.
+  - Batches are cached in JSONL keyed by `(applicant_id, writer, PROMPT_VERSION)`, so reruns resume. Each row stores `gen_settings` and `letter_ref`; a cache with different `gen_settings`, or a row whose `letter_ref` differs from `letter_refs.parquet`, is refused [CR-02].
 - **Tests:**
   - a fake client covers the 429 retry path, the malformed-JSON-then-template path, and the timeout path;
   - `build_messages` is snapshot-tested.
@@ -501,7 +507,8 @@ class CheckResult(BaseModel):
   - "₹1,00,000" parsing;
   - "one of the main factors" and "three main factors" pass R5;
   - "your credit history shows late payments" passes R2 next to a stated specific `repayment_history`;
-  - an omitted second reason fails R1.
+  - an omitted second reason fails R1;
+  - R5 on a cached LLM letter verified with the `w` built from its own stored `letter_ref`: it passes on the ref [CR-02].
 
 ### C15. Model check — `verireason/verifier/model_check.py` · traces to O6
 - **DECIDED (DEC-09 = C, 2026-12-02): offline evaluation only.** MiniCheck-Flan-T5-Large runs in Steps 6–7 on Colab or locally, through the `nli` extra. It is **never imported by the service**, and a test checks that `verireason.service` does not import `model_check`. **The live service's online guarantee is rules only**, and the README says so.
@@ -797,7 +804,13 @@ Coarse wording is still **faithful**. This holds because every coarse group cont
     - (8) plain language, at most `cfg.writer.max_words` (150) words, in English.
 - **User message:** `WriterInput` serialised as JSON.
 - **Output:** JSON matching the `Letter` schema (`letter_text`, `families_cited`, `language`). It is enforced with `response_format={"type":"json_schema",...}` where the provider supports it, otherwise `json_object` plus Pydantic validation.
-- **Settings:** `temperature = cfg.writer.temperature` (0.2), `max_tokens = 400`, no tools. The model ID comes from config (DEC-08).
+- **Settings:** `temperature = cfg.writer.temperature` (0.2), no tools. The model ID comes from config (DEC-08). Per provider, `max_tokens = cfg.writer.providers.<p>.max_tokens` (1,200) and `reasoning_effort = cfg.writer.providers.<p>.reasoning_effort` (`low`) [CR-02].
+  - Both writers are reasoning models, and their hidden reasoning tokens count against `max_tokens`. At 400, neither produced a letter (Step 5: Groq `json_validate_failed`; Gemini `finish_reason=length` with 385 of 400 tokens spent on thinking). One Groq letter at `low` used 481 output tokens (294 reasoning), so 1,200 leaves about 2.5× headroom.
+  - `max_tokens` is a cost and runaway cap, **not** the length limit. The 150-word limit is rule 8 in the prompt and check R8 in the verifier.
+  - **Truncation.** Gemini reports a cap hit as `finish_reason="length"`. Groq reports it as HTTP 400 `json_validate_failed` with `failed_generation` starting "max completion tokens reached" or empty (Step 5 calls 3 and 2); the client maps both to `finish_reason="length"` too. Either way the letter is `malformed_output` and goes to the template, and the count of truncations is reported separately in `generation_stats.json`.
+  - **Tokens on a Groq 400.** No usage is returned, so the call is charged `tokens_in + max_tokens`, where `tokens_in` is the client's last measured value, else the last cached row's, else `max_tokens` (over-count). It is flagged `tokens_estimated: true` and counted by the throttle and the daily stop.
+  - **Headroom rule (D-008).** After the 5.2 smoke: on any truncation, set that provider's `max_tokens` to 2,400 once and rerun its smoke (a further truncation needs a new CR); otherwise, if the max `tokens_out` > 720, set `max_tokens = min(2,400, ceil(2.5 × max / 100) × 100)`. 2,400 bounds the cost of a runaway or failed letter.
+  - Every cached letter row stores `gen_settings = {model, temperature, max_tokens, reasoning_effort}`; a cache with different settings is refused. RESULTS.md states these settings next to L.
 
 ### 6.2 Rule checks: exact definitions
 Text normalisation is shared:
@@ -1027,6 +1040,7 @@ CREATE TABLE IF NOT EXISTS letters (
   created_at           TEXT NOT NULL,         -- ISO-8601 UTC
   client_key_id        TEXT NOT NULL,         -- sha256(api key)[:8], never the key
   request_ref          TEXT NOT NULL,         -- caller ref or generated uuid4
+  letter_ref           TEXT UNIQUE,           -- synthetic ref shown in the letter and sent to the writer; NULL when approved [CR-02]
   applicant_id         TEXT,                  -- NULL on the application path
   mode                 TEXT NOT NULL CHECK (mode IN ('llm','template')),   -- requested mode
   n_null_fields        INTEGER NOT NULL,
@@ -1191,7 +1205,7 @@ CREATE TRIGGER IF NOT EXISTS letters_no_delete BEFORE DELETE ON letters
 - **Access control:** D-001. The API uses keys and the dashboard uses a password; both fail closed. The audit log is append-only by trigger. The dashboard opens the DB read-only.
 - **Data handling:** the Kaggle data and its derivatives at the row level (features, SHAP arrays, letters with applicant ids) are never committed or put in the Docker image. Only aggregate results are committed. Human-eval CSVs use `letter_uid`, not `SK_ID_CURR`.
 - **Dependencies:** CI installs from the lock file. We use no unpinned git installs except MiniCheck, which is pinned to a commit hash and lives in the `nli` extra used offline only. It is never in the service image.
-- **Third-party processing:** both writers are external APIs (Google, Groq). They receive only `WriterInput`: family labels, tips and placeholders. They receive no applicant data, no feature values and no IDs other than a synthetic application reference.
+- **Third-party processing:** both writers are external APIs (Google, Groq) on free tiers. The Gemini Unpaid Services terms say Google may use submitted content to improve its products, that "human reviewers may read, annotate, and process your API input and output", and "Do not submit sensitive, confidential, or personal information to the Unpaid Services" ([Gemini API terms](https://aistudio.google.com/docs/terms), 2026-12-07). The writers therefore receive only `WriterInput`: family labels, tips, placeholders and a **synthetic letter reference** `letter_ref` (10 random digits from `secrets`, one per applicant). They receive no applicant data, no feature values, no `SK_ID_CURR` and no caller `request_ref`. The mapping stays local: `artifacts/letters/letter_refs.parquet` (batch, git-ignored) and the audit row (service) [CR-02]. A runtime guard before each call and a unit test enforce it. Groq's data-use terms were not checked (UNVERIFIED).
 
 ---
 
@@ -1201,7 +1215,7 @@ CREATE TRIGGER IF NOT EXISTS letters_no_delete BEFORE DELETE ON letters
 | R1 | Colab RAM (~12 GB per third-party guides; Google does not publish limits, [FAQ](https://research.google.com/colaboratory/faq.html)) overflows during installments aggregation or SHAP | M | H | usecols plus float32/int32; instalment groupby then applicant groupby over 7 columns (≈ 381 MB raw arrays, arithmetic); EDA peak 2,849.5 MiB measured; peak RSS logged in Task 1.1 and checked **in week 1**; fallback is Kaggle notebooks (RAM reported as about 29 GB in a 2025 summary, UNVERIFIED) |
 | R2 | Colab disconnects or time limits interrupt 40-model training | H | M | resumable training (one file per model, saved to Drive); runtime measured early (Task 1.6) |
 | R3 | Free LLM API rate limits: Gemini free-tier quotas changed in 2025–26, and community posts report Flash free tiers as low as about 20 RPD ([forum](https://discuss.ai.google.dev/t/gemini-3-8-flash-free-tier-20-rpd-is-too-limited-for-practical-evaluation/180609), [forum](https://discuss.ai.google.dev/t/do-they-really-think-we-wouldnt-notice-a-92-free-tier-quota/111262); UNVERIFIED); the official page points to per-project limits in AI Studio | H | H | **LLM call budget table** (BUILD_PLAN §2.1); quota measured on day 1 (Task 0.5) with a **decision rule** that triggers DEC-15 if the budget does not fit in 10 days; throttle, backoff and resumable cache; the replay never uses the API; test injections are templates (no calls); 5.5 may close at the 300 floor with background continuation (DEC-12). **v0.4: both writers are now quota-bound (DEC-08 = B).** Groq's free-plan limits are not published (only Developer-plan base limits are, [Groq](https://console.groq.com/docs/rate-limits); UNVERIFIED), and tokens per day may bind before requests. DEC-15 is reframed around both providers |
-| R15 | Groq model churn: preview models "may be discontinued at short notice" and the free-plan terms are unpublished | M | M | use a **production** model only (DEC-15 rule); record the exact ID in Task 0.5; cache every letter (resumable); the writer is a config change, so switching to another production Groq model is cheap, but `PROMPT_VERSION`/writer ID changes are logged and the letters are not mixed across models |
+| R15 | Groq model churn: preview models "may be discontinued at short notice" and the free-plan terms are unpublished | M | M | use a **production** model only (DEC-15 rule); record the exact ID in Task 0.5; cache every letter (resumable); the writer is a config change, so switching to another production Groq model is cheap, but `PROMPT_VERSION`/writer ID changes are logged and the letters are not mixed across models. Writers run at `reasoning_effort = low` for quota (CR-02). Less reasoning can only plausibly raise L, which works against the headline, and can raise the fallback rate; no effort ablation is run, because of quota. |
 | R4 | Stability is higher than expected, so U is small and the headline claim fails | M | M (story), L (project) | pre-registered rule (§1.4); report "not supported" honestly; the project still delivers the gate, the verifier and the audit; the README pivots to "the verifier catches X; reasons were stable on this data at ε=…"; the perturbation sensitivity (DEC-06) and ε sweep show whether the result depends on settings |
 | R5 | Weak Indian-language output: LLM Hindi/Telugu quality is UNVERIFIED, and rule aliases need translation | M | L (stretch) | the language is a stretch only after Step 9; human check by native readers; the verifier needs `aliases_hi` and protected terms in that language, otherwise letters always go to template in that language; cut first if late |
 | R6 | Small human set (150) gives wide CIs and κ unstable | H | M | report Wilson CIs and κ with a bootstrap CI; state the limitation; 50/50 prevalence keeps κ interpretable |
@@ -1325,7 +1339,7 @@ Vishnu answered these on 2026-12-02, on v0.3. The choices are recorded in `docs/
 **What is known about the quotas.**
 - About 1,110 API calls per writer for 1,000 letters, plus 100 for the benchmark on the default writer (estimate).
 - **Groq:** the docs publish only the *Developer-plan base* limits. For example, `openai/gpt-oss-120b` has 30 RPM, 1K RPD, 8K TPM and 200K TPD ([Groq rate limits](https://console.groq.com/docs/rate-limits)). **The free-plan limits are not published (UNVERIFIED).** Llama chat models are not in that table at all.
-- **Tokens may bind before requests.** At about 850 tokens per letter (prompt plus output, an estimate), 1,000 letters ≈ 0.85M tokens. That is about 4–5 days at 200K TPD.
+- **Tokens may bind before requests.** At about 1,100 tokens per call (prompt plus output including hidden reasoning; measured once on Groq, CR-02), the full budget of ≈ 1,210 calls ≈ 1.33M tokens. That is about 6.7 days at 200K TPD; N = 1,000 fits the 10-day rule only if TPD ≥ 133K (BUILD_PLAN §2.1).
 - **Gemini:** the free limits are read from AI Studio (R3).
 
 **Options.**
@@ -1427,6 +1441,7 @@ This version contains no review findings. It applies Vishnu's answers recorded i
 ## 14. Changelog
 | version | date | change |
 |---|---|---|
+| v1.2 | 2026-12-07 | CR-02 (`docs/architecture/CR-02-writer-reasoning-tokens.md`, rev 3), approved as D-008. (1) Writer token cap for reasoning models: per-provider `max_tokens: 1200`, `reasoning_effort: low`; Groq cap-hit 400 (incl. empty `failed_generation`) → `length`, tokens charged as a flagged estimate; `gen_settings` cache guard; headroom rule up to 2,400. (2) Privacy: one synthetic 10-digit `letter_ref` per applicant (`letter_refs.parquet`, exclusive create, append-only), stored-ref rule, runtime guard, audit column `letter_ref`; Gemini terms cited. Edited §1.4, C11, C13, C14 tests, §6.1, §8.3, §10, §11 R15. |
 | v1.1 | 2026-12-05 | CR-01 (`docs/architecture/CR-01-installment-aggregates.md`), approved as D-005: the 4 INST_* aggregates are computed per instalment (key SK_ID_PREV, NUM_INSTALMENT_NUMBER, DAYS_INSTALMENT) instead of per payment row, with a shortfall tolerance of max(1e-6 × due, 1 currency unit); no-payment instalments are unknown (known limitation); `features.schema_version` 2. Edited §4.2 and the §11 R1 mitigation. No change to the taxonomy, families or letter wording. |
 | v1.0 | 2026-12-03 | Frozen by Vishnu (content = v0.4.1). |
 | v0.4.1 | 2026-12-02 | Round-4 MINOR fixes (wording only): R4-01 stale Step 7/8 text; R4-02 "only independent check" caveat plus the natural-subset recall (n, Wilson CI) in `verifier_vs_humans.json`; R4-03 Groq TPD read from the console, and DEC-15 B ≈ 38/33 RPD. |

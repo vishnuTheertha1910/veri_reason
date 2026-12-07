@@ -47,6 +47,20 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-008: CR-02, writer reasoning tokens and synthetic letter refs (2026-12-07, approved by Vishnu)
+
+**Trigger.** In real Step 5 calls, both writer models (Groq `openai/gpt-oss-120b`, Gemini `gemini-3.5-flash`) used up the frozen `max_tokens = 400` on hidden reasoning, so neither returned a letter. Separately, the engine sent the Kaggle `SK_ID_CURR` to the providers, which violates §10.
+
+**Choice.** `docs/architecture/CR-02-writer-reasoning-tokens.md`, revision 2. Reviewed in 2 rounds and APPROVED.
+- **Token cap.** Each provider gets `max_tokens: 1200` and `reasoning_effort: low`. Groq's 400 "max completion tokens reached" error counts as `length`, charged `tokens_in + max_tokens` and flagged as an estimate.
+- **Headroom rule (R2-03).** On a truncated letter, set `max_tokens` to 2,400 once and rerun that provider's smoke test. Otherwise use `min(2400, ceil(2.5 × max_observed / 100) × 100)`. Going above 2,400 needs a new CR.
+- **Privacy.** Each applicant gets one random 10-digit `letter_ref`, written once to `artifacts/letters/letter_refs.parquet` with exclusive create, append-only, and every cached row checked against it. That table and the service handler are the only places a ref is created. Providers never receive `SK_ID_CURR`.
+- **Results.** The writer settings become part of the §1.4 primary setting and are reported with every result.
+
+**Effect.** Architecture goes to **v1.2**. Five Step 5 smoke calls had already sent one public Kaggle `SK_ID_CURR`; no personal data was involved.
+
+---
+
 ## D-007: Keep τ = 0.8 and report multiplicity as a key finding (2026-12-07, Vishnu, after the real stability run)
 
 - **τ stays at 0.8.** The real τ sweep is in `results/stability/tau_tradeoff.csv`. At 0.8, U = 0.3685 and generic-only letters are 0.01%. At 1.0, U = 0.673 and generic-only letters are 0.39%.

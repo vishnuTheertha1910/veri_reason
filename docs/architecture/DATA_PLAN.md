@@ -1,6 +1,9 @@
 # VeriReason: data plan
 
-Version: **v1.1** · Date: 2026-12-05 · Companion to `ARCHITECTURE.md` v1.1 (CR-01 / D-005 changed §3.2 and §4.2).
+Version: **v1.2** · Date: 2026-12-07 · Companion to `ARCHITECTURE.md` v1.2 (CR-01 / D-005 changed §3.2 and §4.2).
+Changes in v1.2 (CR-02 / D-008, `docs/architecture/CR-02-writer-reasoning-tokens.md` rev 3):
+- §5 letters rows gain `letter_ref`, `gen_settings`, `tokens_estimated`, `finish_reason`;
+- new §5 row: `artifacts/letters/letter_refs.parquet` (synthetic letter references, the only local mapping to applicant ids).
 Changes in v0.4 (DECISIONS applied):
 - DEC-02 and DEC-04 are decided as planned.
 - DEC-08 = B: the writers are `gemini` and `groq`.
@@ -185,7 +188,8 @@ Colab does not publish its RAM ([FAQ](https://research.google.com/colaboratory/f
 | PD (all models, test) | `pd.npy float32[M, n_test]` | `artifacts/rashomon/<tag>/` | no |
 | Reference per-feature SHAP | `contribs_ref.npy float32[n_rej, p+1]` | `artifacts/reasons/<tag>/` | no |
 | reasons.json (batch) | one `Reasons` JSON per line (ARCHITECTURE C11) | `artifacts/reasons/<tag>/reasons.jsonl` | no (has applicant ids) |
-| Letters (natural) | JSONL: `letter_id, applicant_id, writer ∈ {gemini, groq}, model_id (exact provider model ID), prompt_version, letter (Letter), tokens_in, tokens_out, latency_ms, error` | `artifacts/letters/<writer>/<tag>/letters.jsonl` | no |
+| Letters (natural) | JSONL: `letter_id, applicant_id, letter_ref, writer ∈ {gemini, groq}, model_id (exact provider model ID), prompt_version, gen_settings {model, temperature, max_tokens, reasoning_effort}, letter (Letter), tokens_in, tokens_out, tokens_estimated, finish_reason, latency_ms, error` (CR-02) | `artifacts/letters/<writer>/<tag>/letters.jsonl` | no |
+| Letter references (CR-02) | Parquet: `applicant_id, letter_ref` (10 random digits from `secrets`, unique). Exclusive create, append-only for new applicant ids, never rebuilt (random, so not reproducible). Every offline consumer builds `WriterInput` from it | `artifacts/letters/letter_refs.parquet` | no (it maps synthetic refs back to `SK_ID_CURR`) |
 | Verdicts | JSONL: `letter_id, verifier_version, verdict (Verdict)`. Re-verification after θ is frozen writes a new file; old-version verdicts are never mixed in | `artifacts/letters/<writer>/<tag>/verdicts.jsonl` | no |
 | Letter partitions | Parquet: `applicant_id, partition ∈ {dev, eval}` (100 dev applicants, seeded) | `artifacts/letters/partitions.parquet` | no |
 | Injected sets | Parquet: `injected_id, source_letter_id, error_type (9 types), split, template_id, letter_text, families_cited, span, expected_checks`. Dev comes from `configs/injection_dev.yaml` and test from `configs/injection_test.yaml`, which are disjoint (DEC-10 = A) | `artifacts/inject/<tag>/{dev,test}.parquet` | no (the template YAMLs are committed) |

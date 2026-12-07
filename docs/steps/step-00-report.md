@@ -453,3 +453,18 @@ All checks passed!
 ```
 
 **Note for P3 (Kaggle download).** The reviewer asked that the two real download runs happen only after R2-01 is fixed. R2-01 is now fixed, so they can go ahead.
+
+## Task 0.5 real checks (2026-12-07, orchestrator, Vishnu's keys from .env)
+
+These calls used `scripts/check_llm_limits.py`, with the stale Windows env var unset (`env -u`). No key was printed.
+
+**Groq**
+- `llama-3.3-70b-versatile`: 404, model does not exist. It has been retired. The available models include `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b`.
+- `openai/gpt-oss-120b`: 200, json_schema ACCEPTED, latency 844 ms, 173 tokens in / 77 out. Headers: `x-ratelimit-limit-requests` 1000 (per day), `x-ratelimit-limit-tokens` 8000 (per minute). Tokens per day is not in the headers; Vishnu needs to read it from the console.
+
+**Gemini**
+- `gemini-3.5-flash`: 200, json_schema ACCEPTED, latency 2,951 ms.
+- `gemini-3.8-flash`: 200, but latency 306,893 ms.
+- Gemini returns no rate-limit headers, so its RPD, RPM and TPM have to be read from the AI Studio rate-limit page.
+
+**Pending:** Vishnu reads the console limits, the §2.1 budget gets filled in, and then DEC-15 is decided.

@@ -47,6 +47,13 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-007: Keep τ = 0.8 and report multiplicity as a key finding (2026-12-07, Vishnu, after the real stability run)
+
+- **τ stays at 0.8.** The real τ sweep is in `results/stability/tau_tradeoff.csv`. At 0.8, U = 0.3685 and generic-only letters are 0.01%. At 1.0, U = 0.673 and generic-only letters are 0.39%.
+- **Multiplicity is a headline finding.** 27.2% of rejected test applicants would be approved by at least one of the 40 equally accurate models (`results/stability/summary.json`). It goes into the RESULTS.md headline and the README.
+
+---
+
 ## D-006: Member-bootstrap CI reporting (2026-12-05, Step 4 review R1-01, Vishnu chose B)
 
 The frozen percentile CI stays as specified: resample all M models, the reference included, with the reference's top-k mask held fixed. On top of it:

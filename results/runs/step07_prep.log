@@ -1,0 +1,90 @@
+== inject dev
+{
+  "folder": "artifacts\\inject\\inject-v1-135fbe7",
+  "split": "dev",
+  "templates_version": "inj-dev-1",
+  "n_sources": 122,
+  "n_sources_by_writer": {
+    "gemini": 22,
+    "groq": 100
+  },
+  "source_filter": "dev partition, passes the 8 rules (model check: offline, Colab)",
+  "n_per_type_target": 50,
+  "n_by_type": {
+    "sign_flip": 50,
+    "omitted_top_reason": 50,
+    "omitted_secondary_reason": 50,
+    "invented_reason": 50,
+    "protected_mention": 50,
+    "wrong_number": 50,
+    "disallowed_advice": 50,
+    "hedging": 50,
+    "causal_overclaim": 50
+  },
+  "complete": true,
+  "n_by_mode": {
+    "delete": 100,
+    "in_place": 19,
+    "insert": 288,
+    "replace": 43
+  },
+  "lexicons": {
+    "taxonomy.yaml": {
+      "version": "tax-1.0",
+      "sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6"
+    },
+    "verifier_aliases.yaml": {
+      "version": "valias-1",
+      "sha256": "78400a4e3eb65e7f12699f9b627f733a12ee9f23919c3c31e9908618ea7121a3"
+    },
+    "protected_terms.yaml": {
+      "version": "prot-2",
+      "sha256": "d19f04add77732fa10f3910d23db65ac0f32a43f4d424ffa719900e320699084"
+    },
+    "verifier_cues.yaml": {
+      "version": "cues-2",
+      "sha256": "2aa4ec922d87eef957f5adab935ab09a69148300de6cd9c35f9a6c65b2693df3"
+    }
+  }
+}
+exit 0
+== inject test
+{
+  "folder": "artifacts\\inject\\inject-test-v1-135fbe7",
+  "split": "test",
+  "what": "candidates; the final test.parquet is chosen after theta is frozen",
+  "templates_version": "inj-test-1",
+  "templates_commit": "65f2846118ba4232fcf7f145d7c8b627061c231d",
+  "n_sources": 99,
+  "source_filter": "eval partition, passes the 8 rules (frozen model check: later)",
+  "n_by_type": {
+    "sign_flip": 99,
+    "omitted_top_reason": 59,
+    "omitted_secondary_reason": 60,
+    "invented_reason": 99,
+    "protected_mention": 99,
+    "wrong_number": 99,
+    "disallowed_advice": 99,
+    "hedging": 99,
+    "causal_overclaim": 99
+  },
+  "lexicons": {
+    "taxonomy.yaml": {
+      "version": "tax-1.0",
+      "sha256": "5527de0e7fa0d9049e051128ffcd4a5ea295cf6b728562f815f4a3b72a3a28f6"
+    },
+    "verifier_aliases.yaml": {
+      "version": "valias-1",
+      "sha256": "78400a4e3eb65e7f12699f9b627f733a12ee9f23919c3c31e9908618ea7121a3"
+    },
+    "protected_terms.yaml": {
+      "version": "prot-2",
+      "sha256": "d19f04add77732fa10f3910d23db65ac0f32a43f4d424ffa719900e320699084"
+    },
+    "verifier_cues.yaml": {
+      "version": "cues-2",
+      "sha256": "2aa4ec922d87eef957f5adab935ab09a69148300de6cd9c35f9a6c65b2693df3"
+    }
+  }
+}
+exit 0

@@ -47,6 +47,13 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-014: θ objective and Gemini reporting (2026-12-08, Vishnu: 1A, 2A)
+
+- **θ objective: Youden's J** (recall minus false-alarm rate), measured on dev injections against Vishnu's clean dev letters, with ties going to the lower θ. This is pre-registered before `--tune-freeze`. The reviewer agreed it is sound: it does not depend on the clean/injected ratio, needs no extra arbitrary threshold, and MiniCheck runs offline only.
+- **Gemini:** its letters all fall in the dev partition. They are reported rules-only and labelled "tuning set (dev), not held out, small sample, illustrative only". Gemini makes no held-out or headline claim.
+
+---
+
 ## D-013: Single annotator with an intra-rater re-check (2026-12-08, Vishnu chose B)
 
 **Context.** This is an individual project. No teammate annotator exists (Task 0.5's annotator item is answered "none").

@@ -192,21 +192,38 @@ inject:                          # ARCHITECTURE §6.4, DEC-10 = A
   version: 1                     # tag = inject-v<version>-<git7>
   seed: 4202
   dev_templates_path: configs/injection_dev.yaml
+  test_templates_path: configs/injection_test.yaml   # Task 7.2, disjoint from dev (DEC-10)
   n_per_type_dev: 50
   n_per_type_test: 50
 
 eval:                            # ARCHITECTURE §7, BUILD_PLAN §2.1
-  default_writer: null           # PENDING DEC-15 (needs the console limits)
+  default_writer: groq           # D-012 (DEC-15 answered 2026-12-08)
   dev_partition_size: 100
   partition_seed: 4205           # own stream for the letter sample order (Task 5.3)
   n_letters_target: 1000
   n_letters_floor: 300
   auc_bootstrap: 1000
+  ci_level: 0.95                 # Wilson intervals of every rate in Step 7
+  # Task 7.1 (D-012 scope): Vishnu adjudicates at most these many letters.
+  n_dev_adjudication: 40         # step 1: seeded dev-partition natural letters
+  n_failures_per_writer: 30      # step 4: seeded failing eval letters per writer
+  adjudication_seed: 4206        # own stream for both adjudication samples
+  # theta candidates for the model check (§6.3); the chosen one is written to
+  # verifier.model_check.theta by `adjudicate --tune-freeze`.
+  theta_grid: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5,
+               0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
 
-human_eval:                      # ARCHITECTURE §7.3
+human_eval:                      # ARCHITECTURE §7.3, D-012 (was 75 + 75)
   seed: 4203
-  n_natural: 75
-  n_injected: 75
+  n_natural: 25                  # all from eval.default_writer, eval partition
+  n_injected: 25                 # test template split, spread over the 9 types (about 3 each)
+  # D-013: one annotator (Vishnu). A seeded subset is labelled a second time, blind and
+  # at least min_recheck_days later, for the intra-rater (test-retest) kappa.
+  n_recheck: 25
+  recheck_seed: 4208             # own stream: which letters, and their shuffled order
+  min_recheck_days: 7
+  n_boot: 1000                   # bootstrap of the kappa CI (resample letters)
+  boot_seed: 4207
 
 service:                         # ARCHITECTURE §8.1
   required_fields: []            # every raw field the feature builder reads; filled in Task 8.3

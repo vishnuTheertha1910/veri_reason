@@ -89,5 +89,8 @@ def test_seed_streams_are_distinct(default_config_path):
         cfg["rashomon"]["seed"],
         cfg["inject"]["seed"],
         cfg["human_eval"]["seed"],
+        cfg["eval"]["adjudication_seed"],
+        cfg["human_eval"]["boot_seed"],
+        cfg["human_eval"]["recheck_seed"],
     ]
-    assert len(set(seeds)) == 4
+    assert len(set(seeds)) == 7

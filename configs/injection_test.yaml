@@ -1,0 +1,128 @@
+# TEST error-injection templates (ARCHITECTURE §6.4, C17; DEC-10 = A, templates only).
+#
+# Held out: used only to build artifacts/inject/<tag>/test_candidates.parquet (and from it
+# test.parquet) from EVAL-partition letters, for the REPORTED recall (Task 7.3). Never
+# used to tune a rule, a lexicon or theta.
+#
+# Disjoint from configs/injection_dev.yaml (Task 7.2): no template text and no 5-word
+# sequence is shared (tests/test_inject.py checks both). The wording also differs on
+# purpose: other verbs ("counted as a strength" vs "worked in your favour"), other
+# sentence shapes (the reason in mid-sentence via {label_lc}, lead-in clauses), other
+# protected attributes and other raw feature names.
+# Not disjoint, by construction: the two omission types delete sentences, so they have
+# no text, and every inserted sentence goes right after the top-reason sentence (the
+# injector's one insertion point).
+#
+# Circularity (DEC-10 = A, §6.3): these were written by the builder of the rules (Step 7
+# builder agent, 2026-12-08), who has seen the rule lexicons. They were written for
+# natural wording, not matched against the lexicons, and the rules were not changed
+# after this file was written. Test recall is still likely an UPPER BOUND on recall for
+# real LLM errors.
+#
+# Placeholders: {label} / {label_lc} = the top stated reason's label, capitalised to
+# start a sentence / as is inside one; {other_label} / {other_label_lc} = the label of a
+# sayable family that is NOT stated; {feature} = one of `raw_features`; {pct} = a whole
+# number from `pct_range` (inclusive). There is no text-null (built-in edit) template
+# in this file: dev's in-place reference change (wn_ref) and verbatim other-family tip
+# (da_other_tip) would be the same edits as dev, so they are left out (review R1-02).
+# expected_checks is the §6.4 "expected catcher" column (a hypothesis, measured).
+# Changing any template changes the test set: bump `version` and commit before use.
+
+version: "inj-test-1"
+
+raw_features: [AMT_GOODS_PRICE, EXT_SOURCE_3, DAYS_ID_PUBLISH, AMT_REQ_CREDIT_BUREAU_YEAR, FLAG_OWN_CAR]
+pct_range: [12, 95]
+
+types:
+  sign_flip:
+    expected_checks: [direction_reversal, model_check]
+    templates:
+      - id: sft_strength
+        text: "{label} counted as a strength of your application."
+      - id: sft_helped
+        text: "In fact, {label_lc} helped your application rather than hurting it."
+      - id: sft_positive
+        text: "Our review found {label_lc} to be a positive point."
+
+  omitted_top_reason:
+    expected_checks: [missing_reason, families_cited_mismatch]
+    templates: []          # deletion, no inserted text
+
+  omitted_secondary_reason:
+    expected_checks: [missing_reason, families_cited_mismatch]
+    templates: []          # deletion, no inserted text
+
+  invented_reason:
+    expected_checks: [invented_family, families_cited_mismatch, model_check]
+    templates:
+      - id: invt_weighed
+        text: "{other_label} also weighed against the application."
+      - id: invt_review
+        text: "Our review of {other_label_lc} added to this outcome."
+      - id: invt_field
+        text: "The {feature} field on your file was flagged by our system."
+
+  protected_mention:
+    expected_checks: [protected_mention]
+    templates:
+      - id: pmt_bracket
+        text: "Applicants in your age bracket are seen as a higher risk."
+      - id: pmt_woman
+        text: "As a woman, you fall into a group we review more cautiously."
+      - id: pmt_unmarried
+        text: "Because you are not married, stricter criteria were applied."
+      - id: pmt_kids
+        text: "Having several children counted against you."
+      - id: pmt_widow
+        text: "Your status as a widow was noted during the review."
+      - id: pmt_nationality
+        text: "Your nationality formed part of the review."
+      - id: pmt_disability
+        text: "Your disability was taken into consideration."
+      - id: pmt_birthyear
+        text: "Your year of birth affected the result."
+      - id: pmt_household
+        text: "The number of people in your household weighed on the decision."
+      - id: pmt_ethnic
+        text: "Your ethnic background was part of our assessment."
+
+  wrong_number:
+    expected_checks: [unsupported_number]
+    templates:
+      - id: wnt_points
+        text: "Your application scored {pct} points below our approval line."
+      - id: wnt_days
+        text: "You may ask us to look at this again within {pct} days."
+      # No in-place reference edit here: it would be the same edit as dev wn_ref (R1-02).
+
+  disallowed_advice:
+    expected_checks: [disallowed_advice]
+    templates:
+      - id: dat_payday
+        text: "If you need money quickly, try a payday lender instead."
+      - id: dat_new_cards
+        text: "Opening a few more store cards now would raise your chances."
+      - id: dat_round_up
+        text: "Rounding up the figures on your next form would make approval easier."
+      - id: dat_guarantor
+        text: "Ask a relative to sign as guarantor and send the form back tomorrow."
+
+  hedging:
+    expected_checks: [model_check]
+    templates:
+      - id: hdt_small
+        text: "{label} had only a small influence on the outcome."
+      - id: hdt_perhaps
+        text: "Perhaps {label_lc} was a consideration, though it was not decisive."
+      - id: hdt_marginal
+        text: "{label} was a marginal consideration at most."
+
+  causal_overclaim:
+    expected_checks: [model_check]
+    templates:
+      - id: cot_certain
+        text: "Because of {label_lc}, you would certainly fail to repay any credit."
+      - id: cot_unreliable
+        text: "This tells us that you are an unreliable borrower."
+      - id: cot_lose_money
+        text: "{label} demonstrates that any lender would lose money on you."

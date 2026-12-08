@@ -177,3 +177,53 @@ A member-bootstrap CI over fewer than 10 models carries almost no information: f
 - U uses the same letter-level unit as L: a letter counts if **any** of its reasons is unstable.
 - With M ≈ 40 models, each P is a vote out of 40; its standard error near 0.8 is about 0.063 (arithmetic), which is why borderline pairs are counted and why the CI is over models.
 - A percentile bootstrap of a thresholded quantity like U can be off-centre: on synthetic data the point estimate sat just outside its own CI (Step 4 report). That is why the verdict uses the hull (D-006): it is never narrower than the CI and always contains U, so it can only make the verdict more cautious. A large |bias| flags a setting where the CI is lopsided.
+
+## Verifier (Step 7: ARCHITECTURE §7.1-7.2; objective O6)
+
+All numbers are PENDING. They need the Colab MiniCheck scores and Vishnu's adjudication, and come from `results/eval/{theta_tuning.csv, adjudication.json, recall_by_type.csv, natural_fail.csv}` at the frozen `verifier_version`.
+
+| what | value |
+|---|---|
+| θ (model check), frozen version | PENDING |
+| Raw L_verifier, Groq (eval letters, Wilson CI) | PENDING |
+| Adjudicated precision, Groq (n ≤ 30, Wilson CI) | PENDING |
+| L_verifier_adj, Groq | PENDING |
+| Gemini (small sample, D-012) | PENDING |
+| Test recall per type: rules alone (**deployed service**) and combined (**offline only**) | PENDING |
+
+Caveats that always go with these numbers:
+- **Rules-only service (DEC-09 = C).** The deployed service runs the 8 rules only. MiniCheck figures describe an offline configuration.
+- **Template recall (DEC-10 = A).** The test errors are templates written by the rule author, so recall is likely an upper bound for real LLM errors. The only independent recall is on human-found errors in the natural letters, and its n is small.
+
+## Human evaluation (Step 7.5: ARCHITECTURE §7.3; objective O7; D-012, D-013)
+
+All numbers are PENDING the labels. The pack has 50 letters:
+- 25 natural Groq eval letters;
+- 25 test injections, 2–3 per type.
+
+| what | value |
+|---|---|
+| L_human: Groq natural letters with a human-found error (n = 25, Wilson CI) | PENDING |
+| Intra-rater κ, pass 1 vs pass 2 (n = 25, bootstrap CI) and raw agreement | PENDING |
+| Verifier vs labels: natural-subset recall (n = human-found errors, Wilson CI) and specificity | PENDING |
+| Injected letters the labeller missed | PENDING |
+
+**Single-annotator limitation (D-013).** One person (Vishnu) labelled every letter. Consensus means his first-pass labels. The κ is **intra-rater** (test–retest, at least 7 days apart, on 25 letters): it measures consistency, not correctness. A single annotator's labels carry one person's bias, and both passes share it. Vishnu also wrote the rules and the injection definitions, so he is not a blind annotator.
+
+## Headline (ARCHITECTURE §1.4)
+
+**Pre-registered before any labelling (review R1-06).** The table below is the §1.4 rule applied to every possible count k of erroneous letters among the n = 25 natural Groq letters. It uses the committed Step 4 results: U hull = [0.354, 0.377] at the primary setting, and the τ sweep and ε list. It was computed by the Step 7 round-1 script shown in `docs/steps/step-07-report.md`. No label exists yet.
+
+| k of 25 | L_human Wilson 95% | verdict at the primary setting | sensitive to settings? |
+|---|---|---|---|
+| 0 | [0.000, 0.133] | supported | no |
+| 1–4 | [0.007, 0.195] … [0.064, 0.347] | supported | yes (τ = 0.5 for k = 1, up to τ = 0.5–0.7 for k = 3–4) |
+| 5–14 | [0.089, 0.391] … [0.371, 0.733] | inconclusive | yes |
+| 15–21 | [0.407, 0.766] … [0.653, 0.936] | not_supported | yes (τ = 0.9 and/or 1.0) |
+| 22–25 | [0.700, 0.958] … [0.867, 1.000] | not_supported | no |
+
+So, with n = 25, "supported" needs k ≤ 4, and for any k from 1 to 4 the verdict will be flagged "sensitive to settings". That follows from the small n (D-012). It is not a surprise to be explained after the fact.
+
+**θ provenance (R1-07).** θ is the argmax of Youden J over the dev inputs whose sha256 values are stamped in `results/eval/calibration_order.json` → `theta_frozen.inputs_sha256`: `dev_adjudication.csv`, `dev.parquet` and `minicheck_scores.parquet`. Anyone can recompute it from those files.
+
+PENDING (`results/headline.json`). The verdict is supported, not_supported or inconclusive. It compares the D-006 hull of U with the Wilson interval of L_human (n = 25) and is reported over the τ × ε grid with the "sensitive to settings" flag. The verdict will be stated exactly as computed.

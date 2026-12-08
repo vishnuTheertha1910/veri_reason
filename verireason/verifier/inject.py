@@ -34,11 +34,15 @@ Run:  python -m verireason.verifier.inject --split dev --config configs/default.
 Sources: dev-partition natural letters that pass the 8 rules (the model check is
 offline-only and runs on Colab; Task 7.1 drops injections whose source a human finds
 erroneous).
+Run:  python -m verireason.verifier.inject --split test --config configs/default.yaml
+Test CANDIDATES from eval-partition letters and configs/injection_test.yaml, which must
+be committed first (Task 7.2); see run_test for why candidates.
 """
 
 import argparse
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -47,7 +51,7 @@ import pandas as pd
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from verireason.artifacts import make_tag, update_current, write_manifest
+from verireason.artifacts import REPO_ROOT, make_tag, update_current, write_manifest
 from verireason.config import load_config
 from verireason.reasons.taxonomy import Taxonomy
 from verireason.service.schemas import Letter, WriterInput
@@ -182,9 +186,11 @@ def inject(
         span = " ".join(pieces[i][0] for i in doomed)
         return delete_pieces(pieces, doomed), span, "delete", "delete"
 
+    # {label} starts a sentence (capitalised); {label_lc} sits inside one (test templates).
+    labels = {"label": capitalise(top.label), "label_lc": top.label}
     if error_type in ("sign_flip", "hedging"):
         template = pick(templates, rng)
-        new = template["text"].format(label=capitalise(top.label))
+        new = template["text"].format(**labels)
         other_aliases = [a for r in w.reasons[1:] for a in reason_aliases(r.reason_id, tax)]
         if names(pieces[top_index][0], other_aliases, w):
             return join_pieces(insert_after(pieces, top_index, new)), new, template["id"], "insert"
@@ -195,25 +201,28 @@ def inject(
     if error_type == "wrong_number":
         template = pick(templates, rng)
         ref = w.application_ref
-        if template["id"] == "wn_ref" and ref in letter.letter_text:
+        # A template with text null means "change the reference number in place".
+        if template["text"] is None and ref in letter.letter_text:
             wrong_ref = ref[:-1] + str((int(ref[-1]) + 1) % 10)  # same length, never equal
-            return letter.letter_text.replace(ref, wrong_ref), wrong_ref, "wn_ref", "in_place"
-        template = next(t for t in templates if t["id"] == "wn_share")
+            return letter.letter_text.replace(ref, wrong_ref), wrong_ref, template["id"], "in_place"
+        if template["text"] is None:  # no ref in the letter: the first sentence template
+            template = next(t for t in templates if t["text"] is not None)
         low, high = spec["pct_range"]
         new = template["text"].format(pct=int(rng.integers(low, high + 1)))
         return join_pieces(insert_after(pieces, top_index, new)), new, template["id"], "insert"
 
     # The remaining types insert one sentence after the top sentence.
     template = pick(templates, rng)
-    if template["id"] == "da_other_tip":
+    if template["text"] is None:  # disallowed advice: a verbatim tip of an unstated family
         family = pick([f for f in unstated if f.allowed_tips], rng)
         new = pick(family.allowed_tips, rng)
-    elif "{other_label}" in template["text"]:
-        new = template["text"].format(other_label=capitalise(pick(unstated, rng).label_en))
+    elif "{other_label" in template["text"]:  # {other_label} or {other_label_lc}
+        other = pick(unstated, rng).label_en
+        new = template["text"].format(other_label=capitalise(other), other_label_lc=other)
     elif "{feature}" in template["text"]:
         new = template["text"].format(feature=pick(spec["raw_features"], rng))
     else:
-        new = template["text"].format(label=capitalise(top.label))
+        new = template["text"].format(**labels)
     return join_pieces(insert_after(pieces, top_index, new)), new, template["id"], "insert"
 
 
@@ -240,11 +249,13 @@ def build_injected_set(
     or changing one type's templates does not reshuffle the others. Sources are visited
     in a seeded order and each is used at most once per type; a source the type does not
     apply to is skipped. Every source must be in the partition of the split: dev
-    injections tune theta and must never touch the eval letters.
+    injections tune theta and must never touch the eval letters, and test injections
+    (reported recall) must never come from the letters theta was tuned on.
     """
-    wrong = [letter_id for letter_id, partition, _, _ in sources if partition != split]
-    if split == "dev" and wrong:
-        raise ValueError(f"dev injections need dev-partition sources; got {wrong[:3]}")
+    needed = {"dev": "dev", "test": "eval"}[split]
+    wrong = [letter_id for letter_id, partition, _, _ in sources if partition != needed]
+    if wrong:
+        raise ValueError(f"{split} injections need {needed}-partition sources; got {wrong[:3]}")
     rows = []
     for type_position, error_type in enumerate(ERROR_TYPES):
         rng = np.random.default_rng([seed, type_position])
@@ -290,7 +301,14 @@ def build_injected_set(
 
 
 def dev_sources(cfg: dict[str, Any]) -> list[tuple[str, str, Letter, WriterInput]]:
-    """Dev-partition natural letters that pass the 8 rules, both writers.
+    """Dev-partition natural letters that pass the 8 rules, both writers."""
+    return rule_passing_sources(cfg, "dev")
+
+
+def rule_passing_sources(
+    cfg: dict[str, Any], partition: str
+) -> list[tuple[str, str, Letter, WriterInput]]:
+    """Natural letters of one partition that pass the 8 rules, both writers.
 
     The partition is read from artifacts/letters/partitions.parquet (read only) and must
     agree with the cache row's own partition field.
@@ -302,7 +320,7 @@ def dev_sources(cfg: dict[str, Any]) -> list[tuple[str, str, Letter, WriterInput
     for row, letter, w in natural_letters_with_inputs(cfg):
         if partition_of[row["applicant_id"]] != row["partition"]:
             raise ValueError(f"{row['letter_id']}: cache and partitions.parquet disagree")
-        if row["partition"] != "dev":
+        if row["partition"] != partition:
             continue
         if verify(letter, w, ctx, cfg["verifier"]["provisional_version"]).passed:
             sources.append((row["letter_id"], row["partition"], letter, w))
@@ -350,14 +368,77 @@ def run_dev(cfg: dict[str, Any]) -> dict[str, Any]:
     return {"folder": str(folder), **summary}
 
 
+def committed_sha(path: Path) -> str:
+    """The last commit that touched `path`; raises if the file is uncommitted or edited.
+
+    Task 7.2: the test templates must be frozen by commit BEFORE any test recall is
+    computed, so a test set is never built from a file git does not hold as it is.
+    """
+    log = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "log", "-1", "--format=%H", "--", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    dirty = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    if log.returncode != 0 or not log.stdout.strip() or dirty.stdout.strip():
+        raise RuntimeError(f"commit {path} first: test injections need committed templates")
+    return log.stdout.strip()
+
+
+def run_test(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Build the test CANDIDATES (Task 7.2): every applicable eval source, per type.
+
+    Why candidates and not the final 50 per type: the final sources must pass the
+    FROZEN verifier, whose theta needs the manual dev adjudication, but MiniCheck runs
+    once on Colab before that. So every eval source that passes the 8 rules gets an
+    injection of each type here (in the seeded order), Colab scores them all, and
+    eval/verifier_eval.select_test_set later keeps, per type, the first n_per_type_test
+    whose source passed the frozen verifier. The kept rows are still a seeded sample of
+    eval letters that pass the frozen verifier, which is what Task 7.2 asks for.
+    """
+    templates_path = Path(cfg["inject"]["test_templates_path"])
+    templates_sha = committed_sha(templates_path)
+    with open(templates_path, encoding="utf-8") as f:
+        spec = yaml.safe_load(f)
+    ctx = load_rule_context(cfg)
+    sources = rule_passing_sources(cfg, "eval")
+    seed = cfg["inject"]["seed"]
+    table = build_injected_set(sources, "test", len(sources), seed, spec, ctx.tax)
+
+    tag = make_tag("inject-test", cfg["inject"]["version"])
+    folder = Path(cfg["paths"]["artifact_dir"]) / "inject" / tag
+    folder.mkdir(parents=True, exist_ok=True)
+    table.to_parquet(folder / "test_candidates.parquet", index=False)
+    summary = {
+        "split": "test",
+        "what": "candidates; the final test.parquet is chosen after theta is frozen",
+        "templates_version": spec["version"],
+        "templates_commit": templates_sha,
+        "n_sources": len(sources),
+        "source_filter": "eval partition, passes the 8 rules (frozen model check: later)",
+        "n_by_type": {t: int((table["error_type"] == t).sum()) for t in ERROR_TYPES},
+        "lexicons": ctx.lexicons,
+    }
+    inputs = {"injection_test.yaml": templates_path, "reasons.jsonl": current_reasons_path(cfg)}
+    for writer, letters_folder in letters_folders(cfg).items():
+        inputs[f"letters_{writer}.jsonl"] = letters_folder / "letters.jsonl"
+    write_manifest(folder, cfg, inputs, summary)
+    update_current(cfg, "inject_test", folder.name)
+    return {"folder": str(folder), **summary}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build the error-injection set.")
     parser.add_argument("--config", default="configs/default.yaml")
     parser.add_argument("--split", choices=["dev", "test"], required=True)
     args = parser.parse_args()
-    if args.split == "test":
-        parser.error("the test split is built in Step 7 from configs/injection_test.yaml")
-    print(json.dumps(run_dev(load_config(args.config)), indent=2))
+    cfg = load_config(args.config)
+    result = run_dev(cfg) if args.split == "dev" else run_test(cfg)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

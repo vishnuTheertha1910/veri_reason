@@ -47,6 +47,39 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-013: Single annotator with an intra-rater re-check (2026-12-08, Vishnu chose B)
+
+**Context.** This is an individual project. No teammate annotator exists (Task 0.5's annotator item is answered "none").
+
+**Choice.**
+- Vishnu labels the 50-letter pack alone.
+- After at least 7 days, Vishnu re-labels a seeded subset of 25 of the same letters, blind to the first labels.
+- Report **intra-rater κ** (test–retest) with a bootstrap CI, plus raw agreement. Do not report inter-annotator κ.
+- Consensus = Vishnu's first-pass labels.
+- The verifier is compared against those labels.
+
+**Limitation, stated in RESULTS and the README.** A single annotator's labels can carry one person's bias. Intra-rater κ measures consistency, not correctness.
+
+**Rejected option.** An LLM as the second annotator, because the letters were written by LLMs and using one as the judge would be circular.
+
+---
+
+## D-012: DEC-15 answered; letter and human-eval scope reduced (2026-12-08, Vishnu: yes)
+
+**Measured limits.**
+- Gemini free tier, from the AI Studio screenshot: 5 RPM, 20 RPD, 250K TPM.
+- Groq `openai/gpt-oss-120b`, from response headers: 1000 RPD, 8000 TPM. Tokens per day is still unread.
+
+**Choice.**
+- **Default writer: Groq** (`openai/gpt-oss-120b`). `eval.default_writer = groq`. The headline results use Groq: 200 letters (100 dev and 100 eval, per D-010).
+- **Gemini** (`gemini-3.5-flash`) is a small illustrative comparison only. It generates in the background for about 2 days (≈20 per day, about 40 letters) and is reported with its n and its interval, labelled "small sample". It is never used for a headline claim.
+- **Human evaluation (Step 7)** drops from 150 letters to **about 50**, with Cohen's κ reported together with its n. The pack is 25 natural Groq eval letters plus 25 injected letters from the test template set, about 3 per type.
+- **Other Step 7 manual work is cut the same way.** Dev adjudication (Task 7.1 step 1) drops from 100 to **≤ 40** letters, and failure adjudication (step 4) from 100 to **≤ 30 per writer**. Natural-letter recall then has small n and is reported with its Wilson interval.
+
+**Reason.** This is a student project meant to show understanding, not a production system. Free-tier quotas make bigger samples cost days. Every result states its n and confidence interval, and the viva covers the limitation.
+
+---
+
 ## D-011: Verifier rule refinements from the Step 6 review (2026-12-07, Vishnu: yes)
 
 This decision accepts five changes to the rules in ARCHITECTURE §6.2. All five came out of Step 6 review rounds 1–2, and each one makes the verifier stricter.

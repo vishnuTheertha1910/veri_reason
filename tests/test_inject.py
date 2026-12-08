@@ -10,6 +10,7 @@ tip), and each passes the verifier.
 
 import copy
 import re
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -33,6 +34,7 @@ from verireason.verifier.rules import load_rule_context
 from verireason.verifier.text import cut_tips, find_aliases, reason_aliases
 from verireason.verifier.verify import verify
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
 REF = "3216549870"
 EMPLOY_TIP = (
     "Providing complete and up-to-date employment details helps the assessment of your employment."
@@ -293,3 +295,102 @@ def test_dev_sources_are_dev_partition_and_passing(verifier_cfg, tmp_path):
     found = dev_sources(cfg)
     assert [s[0] for s in found] == ["groq-p1-a1"]
     assert all(s[1] == "dev" for s in found)
+
+
+# --- Task 7.2: the held-out test templates ------------------------------------------------
+
+TEST_TEMPLATES = REPO_ROOT / "configs" / "injection_test.yaml"
+
+
+@pytest.fixture(scope="module")
+def test_spec():
+    with open(TEST_TEMPLATES, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def template_texts(spec: dict) -> list[str]:
+    """Every inserted sentence template of a spec (text null = a built-in edit)."""
+    texts = []
+    for entry in spec["types"].values():
+        for template in entry["templates"]:
+            if template["text"] is not None:
+                texts.append(template["text"])
+    return texts
+
+
+def five_grams(text: str) -> set[tuple[str, ...]]:
+    """Lower-case word 5-grams; a placeholder such as {label} counts as one word."""
+    words = re.findall(r"\{[a-z_]+\}|[a-z0-9']+", text.lower())
+    return {tuple(words[i : i + 5]) for i in range(len(words) - 4)}
+
+
+def test_test_templates_share_no_string_and_no_5_gram_with_dev(spec, test_spec):
+    """DEC-10 = A mitigation (§6.3): the held-out wording is disjoint from dev."""
+    dev_texts = template_texts(spec)
+    test_texts = template_texts(test_spec)
+    assert test_texts  # the check is not vacuous
+    # A text-null template is a built-in edit shared with dev (wn_ref), so the text
+    # checks below would skip it; the test set must have none (review R1-02).
+    for entry in test_spec["types"].values():
+        assert all(template["text"] is not None for template in entry["templates"])
+    assert not set(dev_texts) & set(test_texts)
+    dev_grams = set().union(*(five_grams(t) for t in dev_texts))
+    for text in test_texts:
+        shared = five_grams(text) & dev_grams
+        assert not shared, (text, shared)
+    dev_ids = {t["id"] for e in spec["types"].values() for t in e["templates"]}
+    test_ids = {t["id"] for e in test_spec["types"].values() for t in e["templates"]}
+    assert not dev_ids & test_ids
+    assert not set(spec["raw_features"]) & set(test_spec["raw_features"])
+
+
+def test_five_gram_helper_finds_a_shared_sequence():
+    """Guard for the guard: a copied 5-word run is found, a 4-word one is not."""
+    assert five_grams("A b c d e f") & five_grams("x a b c d e")
+    assert not five_grams("a b c d") & five_grams("a b c d")
+
+
+def test_test_spec_has_the_9_types_and_the_same_expected_checks(spec, test_spec):
+    """Same hypothesis per type, so dev and test recall are comparable side by side."""
+    assert tuple(test_spec["types"]) == ERROR_TYPES
+    for error_type in ERROR_TYPES:
+        assert (
+            test_spec["types"][error_type]["expected_checks"]
+            == spec["types"][error_type]["expected_checks"]
+        )
+
+
+@pytest.mark.parametrize("error_type", ERROR_TYPES)
+def test_every_test_template_injects_into_a_real_shaped_letter(error_type, sources, test_spec, ctx):
+    """Each test template id is reachable and fills its placeholders (no "{" left)."""
+    usable = sources[:1] if error_type in OMISSION_TYPES else sources[:2]
+    template_ids = {t["id"] for t in test_spec["types"][error_type]["templates"]}
+    seen = set()
+    for letter_id, _, letter, w in usable:
+        for seed in range(40):
+            rng = np.random.default_rng(seed)
+            result = inject(letter, w, error_type, rng, test_spec, ctx.tax)
+            assert result is not None, (error_type, letter_id)
+            text, span, template_id, _ = result
+            assert text != letter.letter_text and "{" not in span
+            seen.add(template_id)
+    if template_ids:
+        assert template_ids <= seen, template_ids - seen
+
+
+def test_label_lc_keeps_the_label_lower_case_inside_a_sentence(sources, test_spec, ctx):
+    _, _, letter, w = sources[0]
+    for seed in range(40):
+        result = inject(letter, w, "sign_flip", np.random.default_rng(seed), test_spec, ctx.tax)
+        if result[2] == "sft_positive":
+            assert result[1] == (
+                "Our review found your employment history and the type of work you do "
+                "to be a positive point."
+            )
+            return
+    pytest.fail("sft_positive never drawn")
+
+
+def test_build_set_refuses_dev_sources_for_test(sources, test_spec, ctx):
+    with pytest.raises(ValueError, match="eval-partition"):
+        build_injected_set(sources, "test", 1, seed=0, spec=test_spec, tax=ctx.tax)

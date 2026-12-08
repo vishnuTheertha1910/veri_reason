@@ -16,3 +16,4 @@ The `teacher` appends to this file after grading each checkpoint. Re-read any `g
 **Decision:** explain-back PASS with gap (partial, no gap-grade). Lesson-00 checkpoint overall is NOT shown in his own words yet (Q1-Q3 unanswered, exercise half done). Recommend: ask the follow-up, and have him answer Q3 (4 places that block protected columns) in his own words before the architecture is frozen.
 
 - 2026-12-03 | step-00 | Lesson written (`docs/learning/step-00.md`, beginner level). Checkpoint (Q1-Q3 + "break line 193 of download.py" exercise) not yet answered.
+- 2026-12-08 | 01-whole-project | Combined lesson written (`docs/learning/01-whole-project.md`, D-015): 9 parts, limitations, 15 viva questions, 5 check-yourself questions. Not yet answered or graded. Step 7 numbers shown as PENDING.

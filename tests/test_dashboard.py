@@ -1,0 +1,44 @@
+"""Step 9 dashboard tests: the password gate, the file loaders and applicant privacy."""
+
+from pathlib import Path
+
+import pytest
+
+from verireason.config import load_config
+from verireason.dashboard import app
+
+CONFIG = Path(app.CONFIG_PATH)
+
+
+def test_gate_refuses_when_unset_or_wrong_and_accepts_right() -> None:
+    assert not app.password_ok("anything", None)
+    assert not app.password_ok("", "")
+    assert not app.password_ok("wrong", "right")
+    assert app.password_ok("right", "right")
+
+
+def test_loaders_return_expected_keys() -> None:
+    results = app.load_results()
+    assert {"auc", "n"} <= set(results["baseline"]["test"])
+    assert {"U", "U_ci", "U1", "U1_ci", "tau", "multiplicity"} <= set(results["summary"])
+    tables = app.load_stability()
+    assert "family" in tables["family"].columns
+    assert "tau" in tables["tau"].columns
+
+
+def test_applicant_view_never_returns_applicant_id() -> None:
+    cfg = load_config(CONFIG)
+    index = app.applicant_index(cfg)
+    assert index
+    ref = sorted(index)[0]
+    entry = index[ref]
+    view = app.applicant_view(entry)
+    applicant_id = entry["reasons"].applicant_id
+    assert "applicant_id" not in view
+    assert applicant_id not in repr(view).replace(ref, "")
+    assert view["letter_ref"] == ref
+
+
+@pytest.mark.parametrize("name", ["tau_tradeoff.png"])
+def test_tau_image_exists(name: str) -> None:
+    assert (app.STABILITY_DIR / name).exists()

@@ -1,0 +1,10 @@
+# Allow-list: only what the image needs goes into the build context. Everything else
+# (data/, artifacts/, results/, .env, notebooks, tests) is excluded by the first line,
+# so no Kaggle-derived file or secret can be baked into the image by accident.
+*
+!pyproject.toml
+!README.md
+!requirements-lock.txt
+!verireason/
+!configs/
+**/__pycache__

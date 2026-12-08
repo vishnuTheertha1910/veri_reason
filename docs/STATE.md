@@ -8,7 +8,7 @@ The orchestrator updates this file after every agent run. It is how a new sessio
 | Architecture version | v1.0 (frozen; content = v0.4.1) |
 | Architecture frozen | yes, 2026-12-03 |
 | Architecture review round | 4 |
-| Notes for later steps | Step 8: send any LLMResult with non-None `error` (incl. `server_error`) to the template fallback (5xx review P-01). |
+| Notes for later steps | README limitations (Step 10): the SQLite triggers only stop casual SQL edits of the audit log. Real tamper evidence needs a hash chain or WORM storage (Step 8 review). Step 8: send any LLMResult with non-None `error` (incl. `server_error`) to the template fallback (5xx review P-01). |
 | Current build step | Step 6 building. Step 5 APPROVED + 5xx fix APPROVED; 400-letter runs in progress (Groq throttled at conservative defaults; Gemini 503 outage, auto-retry). Earlier: Step 4 code APPROVED (R3); real Rashomon run next, then Step 5 (load gated reasons from CURRENT.json["reasons_gated"]). Earlier: Step 4 (next). Steps 0–3: code APPROVED, DONE-PENDING-COLAB (no real data yet). Step 3 MINORs R2-01 (hash literal test) and R2-02 (allowed-numbers assert) to be added at the start of Step 4 |
 | Step review round | Step 1: 3 (APPROVED; 3 MINOR open). Step 2: 2 (APPROVED; R2-01 MINOR: 2 boundary tests missing; R2-02 note for Step 6: "your income" in loan-size letters is an income_level alias) |
 | Mode | BUILD-FIRST (D-002, 2026-12-04): no teaching or `next` gate until Step 10; resume with prompts/04-build-all.md |

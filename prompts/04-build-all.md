@@ -41,6 +41,14 @@ Loop for each step N, in order (never two steps at once, never ahead):
    then commit the step with a clear message. Do not push.
 6. Go straight to step N+1.
 
+LEAN CREDIT POLICY (Vishnu, 2026-12-08)
+- Run one review round per step. Run a second only if round 1 finds a
+  BLOCKER or MAJOR. MINOR fixes are committed without re-review.
+- Use the builder with model "sonnet" for routine tasks and re-checks. Use
+  Opus for first reviews and tricky steps.
+- Mutation tests: 3-5 mutants on the riskiest logic only.
+- Reuse agents (SendMessage). Keep prompts short and point to files.
+
 Only stop and ask Vishnu for:
 - a heavy run (Colab/Kaggle): give the exact cells and the files to bring
   back, add it to the "Run queue" in STATE.md, and keep building the next

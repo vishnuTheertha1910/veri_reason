@@ -1,5 +1,5 @@
 # CI (ARCHITECTURE §8.4): install from the lock, lint, and run the tests that need no
-# Kaggle data, no NLI model and no LLM keys. Docker build is added in Step 8 (Task 8.4).
+# Kaggle data, no NLI model and no LLM keys; then build the service image (Task 8.4).
 name: ci
 
 on:
@@ -28,3 +28,18 @@ jobs:
           ruff format --check .
       - name: Test
         run: pytest -m "not data and not nli and not llm"
+
+  # Task 8.4: the service image builds, and holds no torch, transformers or MiniCheck
+  # (DEC-09 = C). It is not run: CI has no artefacts to mount.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t verireason .
+      - name: Image size
+        run: docker image inspect verireason --format '{{.Size}}'
+      - name: No NLI or GPU packages in the image
+        run: |
+          docker run --rm verireason pip list > pip-list.txt
+          if grep -i -E '^(torch|transformers|minicheck|xgboost) |^nvidia-' pip-list.txt; then exit 1; fi

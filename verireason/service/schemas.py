@@ -15,7 +15,7 @@ reason, becomes an error instead of being silently kept or dropped.
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, FiniteFloat, model_validator
 
 ReasonLevel = Literal["specific", "coarse", "generic"]
 
@@ -161,3 +161,92 @@ class Verdict(BaseModel):
     model_check: ModelCheckResult | None
     model_check_skipped: bool
     verifier_version: str
+
+
+# --- Service (Step 8, ARCHITECTURE §8.1 and §8.3) ------------------------------------------
+
+
+class LetterRequest(BaseModel):
+    """POST /v1/letters body (§8.1). Exactly one of applicant_id / application.
+
+    application holds RAW application_train field names plus the 14 history aggregates;
+    the service turns them into features with the training code (no train/serve skew).
+    The key checks (protected, unknown, absent) need the config, so they live in api.py.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    applicant_id: str | None = None  # demo: a row of the processed test split
+    # FiniteFloat: JSON NaN / Infinity literals are refused (422); "unknown" is null, so
+    # n_null_fields counts every missing value (review R1-05).
+    application: dict[str, FiniteFloat | str | None] | None = None
+    request_ref: str | None = None  # the caller's reference; a uuid4 if absent
+    mode: Literal["llm", "template"] = "llm"
+
+    @model_validator(mode="after")
+    def exactly_one_input(self) -> "LetterRequest":
+        """Both or neither input is a caller bug, not something to guess around."""
+        if (self.applicant_id is None) == (self.application is None):
+            raise ValueError("give exactly one of applicant_id and application")
+        return self
+
+
+class LetterResponse(BaseModel):
+    """POST /v1/letters answer (§8.1). letter_id is None when the applicant is approved."""
+
+    model_config = ConfigDict(extra="forbid")
+    letter_id: str | None
+    decision: Literal["approve", "reject"]
+    final_letter: str | None
+    path_used: Literal["llm", "template"] | None
+    fallback_reason: str | None
+    verdict: Verdict | None
+    reasons: list[StatedReason] | None
+
+
+class AuditRecord(BaseModel):
+    """One row of the append-only audit table `letters` (§8.3); field order = column order.
+
+    It stores a short key id, never the API key (D-001), and the synthetic letter_ref,
+    which is the only reference the writer ever saw (CR-02). The *_json fields are the
+    serialised objects, kept as text so the row is exactly what was decided at the time.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    letter_id: str  # uuid4; also the row key for approvals (not returned to the caller)
+    created_at: str  # ISO-8601 UTC
+    client_key_id: str  # sha256(api key)[:8]
+    request_ref: str  # caller ref or generated uuid4
+    letter_ref: str | None  # NULL when approved
+    applicant_id: str | None  # NULL on the application path
+    mode: Literal["llm", "template"]  # requested mode
+    n_null_fields: int
+    n_unseen_categories: int
+    decision: Literal["approve", "reject"]
+    pd: float
+    threshold: float
+    model_version: str
+    model_sha256: str
+    rashomon_set_version: str | None
+    taxonomy_version: str | None
+    taxonomy_sha256: str | None
+    feature_schema_version: str
+    shap_sha256: str | None
+    tau: float | None
+    reasons_json: str | None
+    writer_model: str | None  # NULL unless the LLM was called
+    prompt_version: str | None
+    llm_output_json: str | None  # the raw LLM result, even if the verifier rejected it
+    verdict_json: str | None
+    verifier_passed: bool | None
+    failed_checks: list[str] | None
+    path_used: Literal["llm", "template"] | None
+    fallback_reason: str | None
+    final_letter: str | None
+    language: str | None
+    latency_ms_total: float
+    latency_ms_reasons: float | None
+    latency_ms_writer: float | None
+    latency_ms_verifier: float | None
+    tokens_in: int | None
+    tokens_out: int | None
+    cost_inr: float | None  # list-price equivalent; NULL while pricing is PENDING (§8.5)

@@ -1,0 +1,46 @@
+{
+  "template": {
+    "client_wall_ms": {
+      "n": 200,
+      "p50": 1485.4,
+      "p95": 1820.2
+    },
+    "latency_ms_reasons": {
+      "n": 200,
+      "p50": 1475.7,
+      "p95": 1810.4
+    },
+    "latency_ms_writer": {
+      "n": 0,
+      "p50": null,
+      "p95": null
+    },
+    "latency_ms_verifier": {
+      "n": 0,
+      "p50": null,
+      "p95": null
+    },
+    "latency_ms_total": {
+      "n": 200,
+      "p50": 1477.0,
+      "p95": 1811.7
+    },
+    "path_used": {
+      "llm": 0,
+      "template": 200
+    },
+    "fallback_reasons": []
+  },
+  "template_cost": "LLM cost 0 INR; compute reported as CPU-ms only (\u00a78.5)",
+  "machine": {
+    "processor": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+    "machine": "AMD64",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "logical_cpus": 16,
+    "ram_gb": 15.8
+  },
+  "network": "client and service on the same machine (http://127.0.0.1:8000)",
+  "date_utc": "2026-12-08T05:09:42+00:00",
+  "model_check_offline_ms": "offline only, not in service p95: see Step 6 report"
+}

@@ -13,3 +13,136 @@ gemini: 6 cached, 194 to write, target n=200
 gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
 letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
 cached 6
+== attempt 4 17:20
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 5 17:30
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 6 17:41
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 7 17:51
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 8 18:02
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 9 18:12
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 10 18:22
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 11 18:33
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 12 18:43
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 13 18:53
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 14 19:04
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 15 19:14
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 16 19:24
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 17 21:56
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== attempt 18 22:06
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== 2026-12-08 09:05 gemini
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+== 2026-12-08 09:17 gemini retry 1
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== 2026-12-08 09:57 gemini retry 2
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== 2026-12-08 10:27 gemini retry 3
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== 2026-12-08 10:57 gemini retry 4
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== 2026-12-08 11:28 gemini retry 5
+gemini: 6 cached, 194 to write, target n=200
+gemini: provider still failing (rate_limited) after every backoff; stopped cleanly with 6 letters cached. Rerun the same command later.
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 6
+== 2026-12-08 20:40 gemini retry 6
+gemini: 6 cached, 194 to write, target n=200
+  7/200 gemini-p1-244678 ok finish=stop tokens=509+221 latency_ms=18657.0 calls=1
+  8/200 gemini-p1-311971 ok finish=stop tokens=493+151 latency_ms=35218.0 calls=1
+  9/200 gemini-p1-207868 ok finish=stop tokens=516+172 latency_ms=14953.0 calls=1
+  10/200 gemini-p1-114232 ok finish=stop tokens=492+168 latency_ms=13407.0 calls=1
+  11/200 gemini-p1-271009 ok finish=stop tokens=499+161 latency_ms=19047.0 calls=1
+  12/200 gemini-p1-417606 ok finish=stop tokens=503+157 latency_ms=14750.0 calls=1
+  13/200 gemini-p1-318984 timeout finish=None tokens=0+0 latency_ms=104250.0 calls=2
+  14/200 gemini-p1-144335 ok finish=stop tokens=528+264 latency_ms=14656.0 calls=1
+  15/200 gemini-p1-131381 ok finish=stop tokens=483+201 latency_ms=14438.0 calls=1
+  16/200 gemini-p1-170059 ok finish=stop tokens=545+248 latency_ms=16312.0 calls=1
+  17/200 gemini-p1-283579 ok finish=stop tokens=516+172 latency_ms=17063.0 calls=1
+  18/200 gemini-p1-292955 ok finish=stop tokens=468+158 latency_ms=27656.0 calls=1
+  19/200 gemini-p1-368212 ok finish=stop tokens=489+167 latency_ms=13656.0 calls=1
+  20/200 gemini-p1-154045 ok finish=stop tokens=466+183 latency_ms=16422.0 calls=1
+  21/200 gemini-p1-421530 ok finish=stop tokens=461+160 latency_ms=35500.0 calls=1
+  22/200 gemini-p1-196654 ok finish=stop tokens=467+163 latency_ms=3844.0 calls=1
+  23/200 gemini-p1-453772 ok finish=stop tokens=522+187 latency_ms=3172.0 calls=1
+  24/200 gemini-p1-116262 ok finish=stop tokens=525+195 latency_ms=3609.0 calls=1
+  25/200 gemini-p1-312545 ok finish=stop tokens=514+200 latency_ms=5547.0 calls=1
+gemini: daily budget reached on 2026-12-08 (UTC); rerun tomorrow
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 25
+== 2026-12-08 21:22 gemini retry 7
+gemini: 25 cached, 175 to write, target n=200
+gemini: daily budget reached on 2026-12-08 (UTC); rerun tomorrow
+letters: artifacts\letters\gemini\p1-reasons-gated-v1-a4bde47\letters.jsonl
+cached 25

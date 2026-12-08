@@ -1,0 +1,88 @@
+{
+  "template": {
+    "client_wall_ms": {
+      "n": 200,
+      "p50": 982.4,
+      "p95": 1172.0
+    },
+    "latency_ms_reasons": {
+      "n": 200,
+      "p50": 968.0,
+      "p95": 1158.2
+    },
+    "latency_ms_writer": {
+      "n": 0,
+      "p50": null,
+      "p95": null
+    },
+    "latency_ms_verifier": {
+      "n": 0,
+      "p50": null,
+      "p95": null
+    },
+    "latency_ms_total": {
+      "n": 200,
+      "p50": 968.5,
+      "p95": 1159.2
+    },
+    "path_used": {
+      "llm": 0,
+      "template": 200
+    },
+    "fallback_reasons": []
+  },
+  "llm": {
+    "client_wall_ms": {
+      "n": 1,
+      "p50": 2323.8,
+      "p95": 2323.8
+    },
+    "latency_ms_reasons": {
+      "n": 1,
+      "p50": 970.2,
+      "p95": 970.2
+    },
+    "latency_ms_writer": {
+      "n": 1,
+      "p50": 1337.6,
+      "p95": 1337.6
+    },
+    "latency_ms_verifier": {
+      "n": 1,
+      "p50": 5.0,
+      "p95": 5.0
+    },
+    "latency_ms_total": {
+      "n": 1,
+      "p50": 2313.3,
+      "p95": 2313.3
+    },
+    "path_used": {
+      "llm": 1,
+      "template": 0
+    },
+    "fallback_reasons": [],
+    "cost": {
+      "writer": "groq",
+      "n_llm_letters": 1,
+      "actual_inr_per_1000": 0.0,
+      "list_price_inr_per_1000": null,
+      "price_source_url": null,
+      "price_retrieved_on": null,
+      "usd_inr": null,
+      "usd_inr_source_url": null
+    }
+  },
+  "template_cost": "LLM cost 0 INR; compute reported as CPU-ms only (\u00a78.5)",
+  "machine": {
+    "processor": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+    "machine": "AMD64",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "logical_cpus": 16,
+    "ram_gb": 15.8
+  },
+  "network": "client and service on the same machine (http://127.0.0.1:8001)",
+  "date_utc": "2026-12-08T05:15:37+00:00",
+  "model_check_offline_ms": "offline only, not in service p95: see Step 6 report"
+}

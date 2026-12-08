@@ -19,6 +19,8 @@ data/processed/
 models/
 *.parquet
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 
 # OS / editors

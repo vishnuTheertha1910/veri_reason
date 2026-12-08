@@ -47,6 +47,16 @@ Format: decision · options considered · choice · reason.
 
 ---
 
+## D-015: Minimal finish for Steps 9–10 and Phase C (2026-12-08, Vishnu)
+
+- **Step 9:** a minimal Streamlit dashboard with a D-001 password gate and three views: headline results, one applicant's reasons and letter, and stability. One builder run and a light review. The custom web app in `prompts/05-web-app.md` is **not** built.
+- **Step 10:** a README (problem, how to run, headline numbers, limitations, prior art) and a short demo script.
+- **Phase C:** one combined beginner-level lesson that covers the whole project, instead of one lesson per step.
+
+**Reason.** This is a learning project. Effort goes into what examiners see and into Vishnu being able to explain the work.
+
+---
+
 ## D-014: θ objective and Gemini reporting (2026-12-08, Vishnu: 1A, 2A)
 
 - **θ objective: Youden's J** (recall minus false-alarm rate), measured on dev injections against Vishnu's clean dev letters, with ties going to the lower θ. This is pre-registered before `--tune-freeze`. The reviewer agreed it is sound: it does not depend on the clean/injected ratio, needs no extra arbitrary threshold, and MiniCheck runs offline only.

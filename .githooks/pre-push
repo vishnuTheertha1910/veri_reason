@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Block the push if CI's checks would fail. Bypass in an emergency: git push --no-verify
+exec bash "$(git rev-parse --show-toplevel)/scripts/ci_check.sh"

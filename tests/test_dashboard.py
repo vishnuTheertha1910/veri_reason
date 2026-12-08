@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from fixtures.dashboard_world import APPLICANT_ID, LETTER_REF, write_fake_artifacts
 
 from verireason.config import load_config
 from verireason.dashboard import app
@@ -26,17 +27,25 @@ def test_loaders_return_expected_keys() -> None:
     assert "tau" in tables["tau"].columns
 
 
-def test_applicant_view_never_returns_applicant_id() -> None:
-    cfg = load_config(CONFIG)
+def test_applicant_view_never_returns_applicant_id(tmp_path: Path) -> None:
+    """Runs in CI: uses a fake artifacts tree, because artifacts/ is git-ignored."""
+    cfg = write_fake_artifacts(tmp_path)
     index = app.applicant_index(cfg)
-    assert index
-    ref = sorted(index)[0]
-    entry = index[ref]
-    view = app.applicant_view(entry)
-    applicant_id = entry["reasons"].applicant_id
+    assert list(index) == [LETTER_REF]
+    view = app.applicant_view(index[LETTER_REF])
     assert "applicant_id" not in view
-    assert applicant_id not in repr(view).replace(ref, "")
-    assert view["letter_ref"] == ref
+    assert APPLICANT_ID not in repr(view)
+    assert view["letter_ref"] == LETTER_REF
+    assert view["dropped"] == ["employment_stability"]
+
+
+@pytest.mark.data
+def test_applicant_view_real_artifacts() -> None:
+    """Same privacy check on the real Groq letters (local only: needs artifacts/)."""
+    index = app.applicant_index(load_config(CONFIG))
+    ref = sorted(index)[0]
+    view = app.applicant_view(index[ref])
+    assert index[ref]["reasons"].applicant_id not in repr(view).replace(ref, "")
 
 
 @pytest.mark.parametrize("name", ["tau_tradeoff.png"])

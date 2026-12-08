@@ -30,6 +30,11 @@ These bias toward caution over speed. For trivial tasks, use judgment.
 - "Fix a bug" means: write a test that reproduces it, then make it pass.
 - For multi-step work, write the plan as `step → verify: check`.
 
+**CI parity** (added 2026-12-08, after two CI failures in Step 9).
+- Any test that reads `data/`, `artifacts/` or uncommitted `results/` must either build its own fixture (in `tmp_path`, or under `tests/fixtures/`) or carry the `data` marker. CI starts from a clean clone and has none of these folders.
+- Any new dependency a test imports must be in an extra that `.github/workflows/ci.yml` installs.
+- Before reporting a step as done, run the CI command in a clean clone: `scripts/ci_check.sh`, which is also the git pre-push hook.
+
 ---
 
 ## 2. Planning standard (from the `planning-and-task-breakdown` skill)
